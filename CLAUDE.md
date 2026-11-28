@@ -206,3 +206,12 @@ regras que **cruzam a fronteira** entre pipeline e app.
 - **Um arquivo de teste por assunto, não por episódio.** `tests/test_ajustes_auditoria.py` era nomeado pelo evento que o criou e acabou cobrindo `build_dashboard`, `update_fundamentals` e `update_market` ao mesmo tempo, com seis testes que duplicavam cobertura existente (`dias_do_trimestre` em dois arquivos, o fallback de produção em três). Teste novo vai para o arquivo do módulo que ele testa.
 - Antes de commitar uma edição manual em `indicadores_oleo_gas.json`: rode `build_dashboard.py` (confere os avisos de validação impressos), depois `pytest -q`. Nunca edite `dashboard_oleo_gas.html` ou `indicadores_oleo_gas.csv` diretamente — a próxima execução automática sobrescreve.
 - Mudança nas duas rotinas de escrita (`update_market_data.py`, `update_fundamentals.py`) que repita lógica de "achar ticker" / "serializar bloco" / "sincronizar data" pertence a `escrita_cirurgica.py`, não a uma cópia local.
+
+## Convenções comuns a todos os pipelines
+
+@CONVENCOES-COMUNS.md
+
+Esse arquivo é uma cópia sincronizada de
+https://github.com/jmagomez/convencoes-claude. Não edite a cópia daqui: a
+próxima sincronização a sobrescreve sem avisar. Mude a fonte, e o workflow
+"Sincronizar convenções" traz a mudança de volta.
