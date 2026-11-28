@@ -196,6 +196,22 @@ regras que **cruzam a fronteira** entre pipeline e app.
   HTML do pipeline, que o workflow copia para a raiz do artefato. Ao mexer no
   passo "Monta o site", lembre que remover essa cópia derruba o dashboard atual.
 
+## Workflows
+
+| arquivo | o que faz | quando roda | escreve no repo |
+|---|---|---|---|
+| `ci.yml` | lint e testes | push, pull request | não (`contents: read`) |
+| `atualiza-mercado.yml` | preços e câmbio | `0 22 * * 1-5` (19h BRT, dia útil); manual | **sim** |
+| `atualiza-fundamentos.yml` | fundamentos trimestrais | `0 7 5 * *` (dia 5 de cada mês, 04h BRT); manual | **sim** |
+| `build-dashboard.yml` | regenera o HTML e o CSV | push em `indicadores_oleo_gas.json`, `dashboard_template.html` e afins | **sim** |
+| `deploy.yml` | publica no GitHub Pages | push; `workflow_run`; manual | não (publica no Pages) |
+| `sincronizar-convencoes.yml` | traz o `CONVENCOES-COMUNS.md` canônico | `17 8 * * 1`; manual | **sim** (via PR) |
+
+Quatro dos seis commitam no repositório, e três deles disparam uns aos outros:
+`atualiza-mercado` e `atualiza-fundamentos` escrevem o JSON, o push do JSON
+aciona `build-dashboard`, e o `deploy` reage por `workflow_run`. Ao mexer em
+gatilho, desenhe a cadeia inteira antes — é onde um laço nasce.
+
 ## Ao mexer no código
 
 - `pytest` roda a suíte inteira (ver `pyproject.toml` — `testpaths = ["tests"]`, já com `-q`, e `pythonpath = ["."]`, que dispensa `sys.path.insert` em cada arquivo de teste). Cinco arquivos ainda carregam a linha por inércia; ela é inofensiva e sai quando o arquivo for tocado por outro motivo — reescrever um arquivo de teste inteiro só para apagá-la é risco de transcrição sem retorno, sobretudo em `test_update_fundamentals.py`, que guarda números conferidos balanço por balanço. Instale `requirements-dev.txt` (+ `requirements-market.txt` se for tocar nas rotinas de coleta). Testes de fundamentos usam `pytest.importorskip("pandas")` em alguns arquivos para não dar falso-verde quando a dependência falta — `tests/test_update_fundamentals_reescrita.py` é deliberadamente livre de pandas, para cobrir a reescrita mesmo sem essa dependência no ambiente.
