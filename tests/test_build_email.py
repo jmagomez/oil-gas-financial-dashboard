@@ -188,9 +188,15 @@ def test_conteudo_do_relatorio_e_escapado(dados):
 def test_dividend_yield_do_email_e_o_de_caixa_e_nao_o_de_mercado(relatorio):
     """O de mercado herda a razao de ADR: a Shell aparecia com 1,64% em vez de ~3,2%.
 
-    Contra o arquivo VIVO: o snapshot congelado e anterior as distribuicoes.
+    Le o arquivo VIVO so para os dividendos pagos (o snapshot congelado e
+    anterior as distribuicoes) e FIXA o yield de mercado no valor errado que o
+    Yahoo devolvia. Nao pode depender do valor gravado: desde 08/12/2026 a rotina
+    corrige esse campo (`arbitra_yield`) e, uma vez corrigido, mercado == caixa
+    e a assercao de que divergem passaria a reprovar o proprio conserto.
     """
-    dados = bd.enriquecer(json.loads((SNAPSHOT.parent.parent.parent / "indicadores_oleo_gas.json").read_text(encoding="utf-8")))
+    bruto = json.loads((SNAPSHOT.parent.parent.parent / "indicadores_oleo_gas.json").read_text(encoding="utf-8"))
+    next(e for e in bruto["empresas"] if e["ticker"] == "SHEL")["mercado"]["dividend_yield_pct"] = 1.64
+    dados = bd.enriquecer(bruto)
     shel = next(e for e in dados["empresas"] if e["ticker"] == "SHEL")
     caixa = shel["q_recente"]["derivados"]["dividend_yield_caixa_pct"]
     mercado = shel["mercado"]["dividend_yield_pct"]
