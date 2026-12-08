@@ -203,3 +203,43 @@ def test_dividend_yield_do_email_e_o_de_caixa_e_nao_o_de_mercado(relatorio):
 def test_sem_caixa_de_12_meses_o_email_cai_para_o_yield_de_mercado():
     e = {"q_recente": {"derivados": {"dividend_yield_caixa_pct": None}}, "mercado": {"dividend_yield_pct": 4.7}}
     assert be.valor_do_campo(e, "dividend_yield_caixa_pct", "yield_caixa") == 4.7
+
+
+# ---------------------------------------------------------------------------
+# Substituicao de fonte (ADR) e rejeicao sao coisas diferentes
+#
+# Por duas semanas o e-mail abriu todo dia com "Exige atencao" por causa do
+# yield de BP e PBR -- que a rotina ja sabia resolver sozinha. Alerta que nao
+# tem o que fazer treina o leitor a ignorar o alerta que tem.
+# ---------------------------------------------------------------------------
+def _substituicao():
+    return {
+        "ticker": "BP", "campo": "dividend_yield_pct", "valor_fonte": 0.7656,
+        "valor_usado": 4.54, "origem": "caixa_12m", "razao": 5.93, "motivo": "x",
+    }
+
+
+def test_substituicao_de_fonte_vai_para_as_ressalvas_e_nao_para_o_alerta(dados):
+    h = be.montar(
+        {"mudancas": [], "rejeicoes": [], "falhas": [], "substituicoes": [_substituicao()]}, dados
+    )
+    assert "Exige atenção" not in h
+    assert "Ressalvas conhecidas" in h
+    assert "0,77%" in h and "4,54%" in h and "5,93x" in h
+
+
+def test_substituicao_sem_valor_da_fonte_nao_afirma_causa_que_nao_conhece(dados):
+    sub = {**_substituicao(), "valor_fonte": None, "razao": None}
+    h = be.montar({"mudancas": [], "rejeicoes": [], "falhas": [], "substituicoes": [sub]}, dados)
+    assert "sem valor" in h
+    assert "ADS" not in h.split("Ressalvas conhecidas")[1]
+
+
+def test_rejeicao_continua_no_alerta_mesmo_havendo_substituicao(dados, relatorio):
+    relatorio["substituicoes"] = [_substituicao()]
+    h = be.montar(relatorio, dados)
+    assert "Exige atenção" in h and "Ressalvas conhecidas" in h
+
+
+def test_relatorio_antigo_sem_a_chave_substituicoes_continua_funcionando(dados):
+    assert be.montar({"mudancas": [], "rejeicoes": [], "falhas": []}, dados)
