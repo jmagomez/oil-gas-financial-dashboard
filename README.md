@@ -62,7 +62,13 @@ python3 update_market_data.py --dry-run     # simula
 python3 update_market_data.py               # atualiza o JSON
 ```
 
-A rotina é deliberadamente desconfiada da fonte: valor fora de faixa de plausibilidade ou com salto de patamar não sobrescreve nada, o valor curado é mantido e a rejeição fica registrada no relatório da execução (artefato do Actions, 30 dias). Ela só falha de verdade se *nenhum* ticker responder. **A mecânica — quais faixas, quais limites, por que a escrita no JSON é cirúrgica e como o dividend yield é desambiguado — está em [`CLAUDE.md`](CLAUDE.md).**
+A rotina é deliberadamente desconfiada da fonte: valor fora de faixa de plausibilidade ou com salto de patamar não sobrescreve nada, o valor curado é mantido e a rejeição fica registrada no relatório da execução (artefato do Actions, 30 dias). Ela só falha de verdade se *nenhum* ticker responder. O **dividend yield** recebe um tratamento a mais: o do Yahoo é conferido contra os dividendos efetivamente pagos nos últimos 12 meses, porque a fonte erra o yield de quem negocia por ADR (BP, Shell, Petrobras) de forma estável — e erro estável não é pego por teste de salto. Quando os dois divergem, vale o de caixa, e a troca aparece no e-mail como ressalva, não como alerta. **A mecânica — quais faixas, quais limites, por que a escrita no JSON é cirúrgica e como o dividend yield é desambiguado — está em [`CLAUDE.md`](CLAUDE.md).**
+
+#### Como ler o e-mail diário
+
+- **Faixa vermelha "Exige atenção"** — um valor foi **recusado** (a fonte mudou ou deu um salto suspeito) ou um ticker **ficou sem dado**. Em ambos os casos o número anterior foi mantido; é o único bloco que pede ação.
+- **"Ressalvas conhecidas da base"**, no rodapé — características estáveis dos dados, incluindo as **substituições de fonte** do dividend yield (ex.: "BP: a fonte informou 0,77%; usado 4,54%"). Não são incidentes: é a rotina funcionando como projetada.
+- Sem a faixa vermelha, não há nada a fazer.
 
 ### Fundamentos — rotina mensal, revisão à mão
 
@@ -77,7 +83,7 @@ Para editar à mão:
 
 ## O que o dashboard faz
 
-**Controles globais** (barra fixa no topo) — filtro por empresa, alternância ano fiscal ↔ trimestre que afeta **todos** os gráficos, base de 12 meses (TTM) para comparação na mesma base, escala logarítmica, ordenação das barras e navegação entre seções.
+**Controles globais** (barra fixa no topo) — filtro por empresa, alternação ano fiscal ↔ trimestre que afeta **todos** os gráficos, base de 12 meses (TTM) para comparação na mesma base, escala logarítmica, ordenação das barras e navegação entre seções.
 
 **Seções**
 
@@ -113,7 +119,7 @@ Para editar à mão:
 | EV / EBITDA | EV ÷ EBITDA dos últimos 12 meses (TTM) | Múltiplo de valuation neutro à estrutura de capital. **Calculado aqui, não lido do Yahoo**: o `enterpriseToEbitda` da fonte usa outro numerador e outro denominador, e as duas definições divergiam de +6% a +100% sob o mesmo rótulo. Mesma base de 12 meses do ND / EBITDA |
 | EV por boe/d | EV ÷ produção diária | Quanto o mercado paga pela capacidade instalada |
 | FCF yield | FCF dos últimos 12 meses (TTM) ÷ market cap | Retorno de caixa implícito no preço |
-| Dividend yield (caixa) | dividendos **pagos** em 12 meses (DFC) ÷ market cap | Yield sem razão de ADR: totais da companhia sobre o market cap da companhia. O yield de mercado da Shell vinha 2× menor (dividendo por ação ordinária sobre o preço do ADS, que vale duas) |
+| Dividend yield (caixa) | dividendos **pagos** em 12 meses (DFC) ÷ market cap | Yield sem razão de ADR: totais da companhia sobre o market cap da companhia. O yield do Yahoo vinha 2× menor na Shell (dividendo por ação ordinária sobre o preço do ADS, que vale duas), 6× menor na BP e ~4× maior na Petrobras (dividendo em reais sobre preço em dólar) |
 | Shareholder yield | (dividendos + recompras pagos em 12 meses) ÷ market cap | O retorno em caixa que as majors entregam de fato — Shell, XOM e CVX devolvem a maior parte por recompra |
 | Distribuição / FCO | (dividendos + recompras **pagos** em 12 meses) ÷ FCO de 12 meses | Perto da métrica que as companhias guiam, mas **não é a mesma conta**: a Shell guia 40–50% do CFFO **no ciclo** e conta a recompra **anunciada**. Com recompra em valor fixo por trimestre, um ano de petróleo caro derruba o percentual pago sem que a política mude — não leia a diferença como corte |
 | Concentração de recompras | maior trimestre de recompra ÷ recompras de 12 meses | Acima de 50%, o shareholder yield é pico, não ritmo. Caso típico: a Equinor recompra a fatia do Estado norueguês de uma vez, após a assembleia de maio; o cartão marca com `*` |
@@ -176,11 +182,12 @@ Os testes de lógica leem `tests/fixtures/indicadores_snapshot.json`, um snapsho
 - **Recompras da BP**: da DFC do release do 3T26 — 750 no 3T25, 562 no 1T26, zero no 2T26 e no 3T26 (o caixa excedente foi para a dívida). O Yahoo omite a linha quando ela é zero.
 - **Recompras da Petrobras**: zero, lido da própria DFC — a linha 6.03.10 "Recompra de ações" existe e está zerada nos trimestres da série (o último programa, 2023–2024, foi encerrado). As linhas de financiamento lidas saem no resumo de cada coleta, que é onde isso foi conferido.
 - **Não controladores da ExxonMobil**: 6.731 em 30/09/2026, idêntico ao de 30/06. Conferido no 10-Q: não é repetição da fonte.
-- **E-mail diário**: o dividend yield do quadro é o de **caixa** (dividendos pagos em 12 meses ÷ market cap), com o shareholder yield ao lado; o de mercado só entra quando falta a janela de 12 meses.
+- **E-mail diário**: o dividend yield do quadro é o de **caixa** (dividendos pagos em 12 meses ÷ market cap), com o shareholder yield ao lado; o de mercado só entra quando falta a janela de 12 meses. Valor recusado ou ticker sem dado abre o e-mail em destaque; substituição de fonte vai para o rodapé.
+- **Dividend yield "de mercado" (BP, Shell, Petrobras)**: o campo é o yield trailing do Yahoo **quando o caixa pago o confirma** (diferença de até 35%); quando não confirma, é o próprio yield de caixa. Para essas três empresas os dois números coincidem — não é uma segunda medida, é a mesma por falta de uma fonte de mercado confiável para ADR. Até 08/12/2026 BP e Petrobras ficaram presas em valores de 20/07 (a rotina recusava o dado errado do Yahoo todo dia) e a Shell exibia 1,58% (o certo é ~3,1%).
 - **Ano fiscal de cada empresa**: o bloco `anual` traz o ano dentro (`anual.ano`). Quando o 4T de um ano novo chega e os quatro trimestres estão no arquivo, a rotina de fundamentos vira o ano sozinha — fluxos somados, saldos do 4T — e registra em `proveniencia.anual`. Se o ano não virar, o build avisa.
 - **Equinor FY2025**: produção de 2.137 mboe/d, do release do 4T25 da própria Equinor; até 11/2026 a fonte padronizada não trazia o número e o ano usava o trimestre como proxy.
-- **Remuneração ao acionista em caixa**: dividendos e recompras saem da DFC de cada trimestre (Yahoo para seis empresas; CVM para a Petrobras, convertida pela PTAX média) e somam em 12 meses. O eixo "Retorno ao acionista" do radar usa **shareholder yield** quando as sete o têm; se faltar para alguma, cai para o dividend yield de caixa e, em último caso, para o de mercado — sempre a mesma base para o grupo inteiro, e o radar diz qual. O yield de mercado continua no painel como referência, e o build acusa quando ele diverge do caixa pago por mais de 35% (a assinatura da razão de ADR).
-- **Dividend yield da Petrobras**: ~5,34% (stockanalysis.com), mas varia de 5,3% a 9,3% entre fontes — tratar como faixa.
+- **Remuneração ao acionista em caixa**: dividendos e recompras saem da DFC de cada trimestre (Yahoo para seis empresas; CVM para a Petrobras, convertida pela PTAX média) e somam em 12 meses. O eixo "Retorno ao acionista" do radar usa **shareholder yield** quando as sete o têm; se faltar para alguma, cai para o dividend yield de caixa e, em último caso, para o de mercado — sempre a mesma base para o grupo inteiro, e o radar diz qual. O yield de mercado continua no painel como referência, e o build acusa quando ele diverge do caixa pago por mais de 35% (a assinatura da razão de ADR) — a rotina de mercado aplica a mesma régua antes de gravar.
+- **Dividend yield da Petrobras**: ~6% pelo caixa pago em 12 meses, que é a base de todas as empresas aqui; fontes que usam o declarado (pagamentos de proventos em um ano que a companhia aprova em outro) chegam a ~9%. Não é erro de nenhuma — são duas definições. Tratar como faixa de ~6% a ~9%. A nota antiga de 5,34% (stockanalysis.com, jul/2026) deixou de valer: era o valor preso na rotina, não uma confirmação.
 - **Shell**: a empresa publica duas bases de produção. A coluna anual usa o total do grupo (FY2025 = 2.800 mil boe/d); a série trimestral usa a soma de Upstream + Integrated Gas (2.759 no mesmo ano). As duas divergem ~1,5% e estão em bases diferentes — divergência preexistente, registrada nas notas do JSON.
 - **ROE e ROA**: no trimestre são lucro dos últimos 12 meses ÷ patrimônio (ou ativos) do **fim** do período; no ano fiscal vêm da fonte padronizada, em base própria. **As duas colunas não são comparáveis entre si** — a diferença entre períodos não é variação real.
 - **Margem líquida**: a exibida é sempre `lucro_liquido ÷ receita`, recalculada dos campos gravados. A fonte calcula sobre o lucro **consolidado** (com não-controladores) e o campo `lucro_liquido` traz a parcela **atribuível aos acionistas** — na BP de FY2025 a diferença é entre 0,68% e 0,03%. O valor original fica em `margem_liquida_fonte_pct` e a divergência vira aviso de validação.
