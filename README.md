@@ -83,7 +83,7 @@ Para editar à mão:
 
 ## O que o dashboard faz
 
-**Controles globais** (barra fixa no topo) — filtro por empresa, alternação ano fiscal ↔ trimestre que afeta **todos** os gráficos, base de 12 meses (TTM) para comparação na mesma base, escala logarítmica, ordenação das barras e navegação entre seções.
+**Controles globais** (barra fixa no topo) — filtro por empresa, alternância ano fiscal ↔ trimestre que afeta **todos** os gráficos, base de 12 meses (TTM) para comparação na mesma base, escala logarítmica, ordenação das barras e navegação entre seções.
 
 **Seções**
 
