@@ -6,7 +6,9 @@ Campos atualizados (bloco "mercado" de cada empresa):
 
 Os dados FUNDAMENTAIS (receita, EBITDA, capex, divida liquida, producao...)
 NAO sao tocados: continuam curados a mao a cada balanco. Esta rotina cuida
-apenas do que muda todo dia por causa do preco da acao.
+apenas do que muda todo dia por causa do preco da acao. A unica leitura que
+ela faz deles -- nunca escrita -- sao os dividendos pagos, para cruzar o
+dividend yield da fonte (ver o principio 4).
 
 Principios de projeto
 ---------------------
@@ -19,6 +21,11 @@ Principios de projeto
    de texto: um commit diario mexe em ~9 linhas, e o historico continua legivel.
 3. Rede isolada. Toda a rede vive em `busca_cotacoes`. O resto do modulo e
    funcao pura, testavel sem internet (ver tests/test_update_market.py).
+4. Nenhuma fonte de mercado se valida sozinha. O dividend yield do Yahoo e
+   CRUZADO com uma estimativa independente que ja vive no JSON: dividendos
+   pagos em 12 meses (DFC) / market cap. Quando os dois divergem alem da
+   regua, vale o de caixa -- imune a razao de ADS e a moeda -- e a troca e
+   reportada como SUBSTITUICAO, nao como rejeicao. Ver `arbitra_yield`.
 
 Uso:
     python3 update_market_data.py                 # atualiza o JSON
@@ -38,6 +45,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import build_dashboard as bd
 import escrita_cirurgica as ec
 
 RAIZ = Path(__file__).resolve().parent
@@ -64,6 +72,15 @@ FAIXAS: dict[str, tuple[float, float]] = {
 # de politica de dividendos) congela o campo para sempre -- toda execucao
 # seguinte compara com a mesma base velha e rejeita de novo. Por isso existe
 # o --forcar, e por isso o relatorio traz as rejeicoes explicitamente.
+#
+# O efeito colateral aconteceu de verdade com o dividend yield (BP e PBR
+# rejeitados todo dia desde 24/11/2026, presos nos valores de julho), e o
+# limite tem um ponto cego simetrico: ele so enxerga SALTO, nunca NIVEL. A
+# Shell entrou com yield pela metade (1,58% contra ~3,05% real) porque a queda
+# de 3,43% para ~1,6% ficou abaixo dos 60% e foi aceita -- erro de nivel,
+# estavel, que nenhum limite de variacao pega. Para o yield, a defesa passou a
+# ser o cruzamento com o caixa pago (`arbitra_yield`); o limite de variacao so
+# vale onde nao ha com o que cruzar.
 VARIACAO_MAX: dict[str, float] = {
     "preco_acao": 0.40,
     "market_cap": 0.40,
@@ -85,6 +102,7 @@ class Relatorio:
     mudancas: list[dict[str, Any]] = field(default_factory=list)
     rejeicoes: list[dict[str, Any]] = field(default_factory=list)
     falhas: list[dict[str, Any]] = field(default_factory=list)
+    substituicoes: list[dict[str, Any]] = field(default_factory=list)
     tickers_ok: list[str] = field(default_factory=list)
 
     def mudou(self, ticker: str, campo: str, antes: float, depois: float) -> None:
@@ -101,6 +119,25 @@ class Relatorio:
     def falhou(self, ticker: str, motivo: str) -> None:
         self.falhas.append({"ticker": ticker, "motivo": motivo})
 
+    def substituiu(self, ticker: str, campo: str, decisao: DecisaoYield, usado: float) -> None:
+        """Valor da fonte trocado por estimativa independente. NAO e incidente.
+
+        Fica separado de `rejeicoes` de proposito: rejeicao exige acao (a fonte
+        mudou ou caiu) e dispara o alerta do e-mail; substituicao e a rotina
+        funcionando como projetada, e vai para o rodape de ressalvas.
+        """
+        self.substituicoes.append(
+            {
+                "ticker": ticker,
+                "campo": campo,
+                "valor_fonte": decisao.valor_fonte,
+                "valor_usado": usado,
+                "origem": decisao.origem,
+                "razao": None if decisao.razao is None else round(decisao.razao, 2),
+                "motivo": decisao.motivo,
+            }
+        )
+
     def resumo(self) -> str:
         linhas: list[str] = []
         if self.mudancas:
@@ -114,6 +151,13 @@ class Relatorio:
             linhas.append(f"{len(self.rejeicoes)} valor(es) rejeitado(s) (mantido o anterior):")
             for r in self.rejeicoes:
                 linhas.append(f"  {r['ticker']:<5} {r['campo']:<20} {r['valor']!r}: {r['motivo']}")
+        if self.substituicoes:
+            linhas.append(f"{len(self.substituicoes)} valor(es) substituido(s) por fonte independente:")
+            for s_ in self.substituicoes:
+                linhas.append(
+                    f"  {s_['ticker']:<5} {s_['campo']:<20} fonte {s_['valor_fonte']!r} -> "
+                    f"{s_['valor_usado']} ({s_['origem']}): {s_['motivo']}"
+                )
         if self.falhas:
             linhas.append(f"{len(self.falhas)} ticker(s) sem dado:")
             for f_ in self.falhas:
@@ -127,6 +171,7 @@ class Relatorio:
             "mudancas": self.mudancas,
             "rejeicoes": self.rejeicoes,
             "falhas": self.falhas,
+            "substituicoes": self.substituicoes,
         }
 
 
@@ -145,7 +190,7 @@ def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, float | None]]:
     except ImportError:  # pragma: no cover - ambiente sem a dependencia
         raise SystemExit(
             "yfinance nao instalado. Rode: pip install -r requirements-market.txt"
-        )
+        ) from None
 
     saida: dict[str, dict[str, float | None]] = {}
     for ticker in tickers:
@@ -208,16 +253,22 @@ def normaliza_yield(info: dict[str, Any], preco: float | None) -> float | None:
     plausibilidade razoavel. Nao ha teto nem piso absoluto que pegue isso, e
     por isso a correcao nao e uma faixa -- e a ordem das fontes.
 
-    `trailingAnnualDividendYield` nao tem nenhum dos dois problemas: e sempre
-    fracao (sem ambiguidade de escala) e e um YIELD calculado pelo Yahoo sobre
-    a mesma base do preco que ele publica (sem risco de razao de ADR). Por
-    isso ele vem primeiro agora.
+    `trailingAnnualDividendYield` resolve a ambiguidade de ESCALA (e sempre
+    fracao), e por isso vem primeiro. Esta funcao so trata escala.
 
-    LIMITE QUE PERMANECE, dito de frente: quando so existe a taxa, nao ha com
-    o que cruzar, e um descasamento de ADR passa. A defesa nesse caso continua
-    sendo o limite de variacao contra o valor anterior -- que e exatamente o
-    que barrou a BP em producao. Num ticker novo, sem valor anterior, o buraco
-    existe. Esta documentado em teste.
+    CORRECAO DE UMA AFIRMACAO ANTERIOR, desmentida pela producao. A versao
+    anterior deste texto dizia que esse campo "nao tem risco de razao de ADR"
+    porque o Yahoo o calcula "sobre a mesma base do preco que ele publica".
+    Nao calcula: BP (ADS = 6 ordinarias), Shell (ADS = 2) e Petrobras (ADS = 2,
+    dividendo em BRL) continuaram chegando errados DEPOIS da troca de ordem --
+    0,77%, ~1,6% e ~23% -- porque o numerador segue na base da acao ordinaria
+    (e da moeda local) e o denominador na do ADS. Trocar a ordem das fontes
+    nunca podia consertar isso: todas as fontes do Yahoo partem do mesmo par
+    taxa/preco descasado.
+
+    Quem trata o NIVEL e `arbitra_yield`, que cruza este numero com os
+    dividendos pagos em 12 meses. Esta funcao continua devolvendo o que o
+    Yahoo diz, so que em pontos percentuais.
     """
     # 1) Yield pronto, em fracao, coerente com o preco do proprio Yahoo.
     fracao = _primeiro(info, "trailingAnnualDividendYield")
@@ -239,6 +290,97 @@ def normaliza_yield(info: dict[str, Any], preco: float | None) -> float | None:
     if bruto is None:
         return None
     return bruto * 100 if bruto <= 0.5 else bruto
+
+
+# Regua do cruzamento: razao maxima entre o yield de caixa e o do Yahoo para os
+# dois contarem como o mesmo fenomeno. Vem de dados reais (08/12/2026):
+#   - quem esta certo diverge de 1,0x a 1,03x (XOM, CVX, EQNR, TTE) -- pago e
+#     declarado andam juntos na maior parte do tempo;
+#   - o descasamento de ADS e sempre >= 2x (Shell 1,93x, BP ~6x);
+#   - a Petrobras paga num ano e declara em outro: declarado e pago chegam a
+#     ~1,4x sem que haja erro.
+# 1,35x e a mesma regua de `build_dashboard.validate` (que acusa a divergencia
+# na tela); a igualdade entre as duas e travada em tests/test_update_market.py.
+RAZAO_MAX_CRUZAMENTO = 1.35
+
+ORIGEM_FONTE = "fonte"
+ORIGEM_CAIXA = "caixa_12m"
+
+
+@dataclass(frozen=True)
+class DecisaoYield:
+    """O que fazer com o dividend yield que o Yahoo devolveu."""
+
+    valor: float | None
+    origem: str  # ORIGEM_FONTE | ORIGEM_CAIXA
+    cruzado: bool  # houve estimativa independente para comparar?
+    razao: float | None = None  # caixa / fonte, quando ambos existem
+    valor_fonte: float | None = None
+    motivo: str = ""
+
+
+def yield_de_caixa_pct(empresa: dict[str, Any], market_cap: float | None) -> float | None:
+    """Dividendos pagos em 12 meses / market cap, em %. None se nao ha base.
+
+    Reusa `build_dashboard.calcular_ttm` -- a MESMA janela e a mesma regra de
+    ausencia (janela incompleta => None) que alimentam o yield de caixa do
+    dashboard e do e-mail. Duas definicoes do mesmo numero e como se acumula
+    divergencia.
+
+    Zero ou negativo devolve None, nao 0: para uma major de petroleo, zero
+    dividendo em 12 meses e muito mais provavelmente linha ausente na fonte do
+    que suspensao real -- e uma referencia zerada so serviria para substituir um
+    numero bom por outro ruim.
+    """
+    if not market_cap or market_cap <= 0:
+        return None
+    if not empresa.get("q_recente"):
+        return None
+    ttm = bd.calcular_ttm(empresa)
+    if ttm is None:
+        return None
+    pago = ttm.get("dividendos_pagos")
+    if pago is None or pago <= 0:
+        return None
+    return pago / market_cap * 100.0
+
+
+def arbitra_yield(bruto: float | None, caixa: float | None) -> DecisaoYield:
+    """Decide entre o yield do Yahoo e o de caixa. Funcao pura.
+
+    - Sem caixa: nao ha com o que cruzar. Devolve o da fonte, `cruzado=False`
+      -- e quem chama mantem as defesas antigas (faixa + limite de variacao).
+    - Fonte ausente: usa o de caixa. Melhor um numero derivado e rotulado do
+      que manter para sempre um valor de meses atras.
+    - Dentro da regua: o do Yahoo vale. Ele mede o dividendo DECLARADO (e o
+      mais proximo do que o investidor ve), o de caixa mede o PAGO.
+    - Fora da regua: vale o de caixa, e a razao fica registrada. Razao perto de
+      2 ou de 6 e a razao do ADS; fora disso, suspeite de moeda (Petrobras).
+    """
+    if caixa is None:
+        return DecisaoYield(bruto, ORIGEM_FONTE, cruzado=False)
+    if bruto is None:
+        return DecisaoYield(
+            caixa, ORIGEM_CAIXA, cruzado=True,
+            motivo="fonte sem dividend yield; usado dividendos pagos em 12 meses / market cap",
+        )
+    if bruto > 0:
+        razao = caixa / bruto
+        if 1 / RAZAO_MAX_CRUZAMENTO <= razao <= RAZAO_MAX_CRUZAMENTO:
+            return DecisaoYield(bruto, ORIGEM_FONTE, cruzado=True, razao=razao)
+        return DecisaoYield(
+            caixa, ORIGEM_CAIXA, cruzado=True, razao=razao, valor_fonte=bruto,
+            motivo=(
+                f"yield da fonte {bruto:.2f}% diverge do de caixa em 12 meses {caixa:.2f}% "
+                f"(razao {razao:.2f}x, limite {RAZAO_MAX_CRUZAMENTO}x) -- tipico de razao de ADS "
+                "ou de moeda diferente entre dividendo e preco"
+            ),
+        )
+    # Fonte diz zero e o caixa diz que houve pagamento: o caixa e a evidencia.
+    return DecisaoYield(
+        caixa, ORIGEM_CAIXA, cruzado=True, valor_fonte=bruto,
+        motivo=f"fonte informa yield {bruto:.2f}% mas houve dividendo pago nos ultimos 12 meses",
+    )
 
 
 def extrai_campos(info: dict[str, Any]) -> dict[str, float | None]:
@@ -263,12 +405,21 @@ def arredonda(campo: str, valor: float) -> float | int:
     return round(valor, DECIMAIS.get(campo, 2))
 
 
-def valida(campo: str, novo: Any, anterior: Any, forcar: bool = False) -> tuple[bool, str]:
+def valida(
+    campo: str, novo: Any, anterior: Any, forcar: bool = False, cruzado: bool = False
+) -> tuple[bool, str]:
     """Decide se `novo` pode substituir `anterior`. Devolve (aceito, motivo).
 
     Com `forcar`, a faixa de plausibilidade continua valendo mas o limite de
     variacao e ignorado -- e a saida para destravar um campo congelado depois
     de um movimento real grande (split, crash, corte de dividendo).
+
+    `cruzado` tem o mesmo efeito sobre o limite de variacao, por outro motivo:
+    o valor ja foi conferido contra uma estimativa independente (ver
+    `arbitra_yield`), que e um teste mais forte que "nao mudou muito desde
+    ontem". Pior: o valor ANTERIOR e justamente o que pode estar errado --
+    comparar um yield correto com um errado preso no arquivo rejeitaria o
+    correto. A faixa de plausibilidade continua valendo nos dois casos.
     """
     if novo is None:
         return False, "campo ausente na resposta da fonte"
@@ -281,7 +432,7 @@ def valida(campo: str, novo: Any, anterior: Any, forcar: bool = False) -> tuple[
     if not (minimo <= novo <= maximo):
         return False, f"fora da faixa plausivel [{minimo:g}, {maximo:g}]"
 
-    if not forcar and isinstance(anterior, (int, float)) and anterior:
+    if not (forcar or cruzado) and isinstance(anterior, (int, float)) and anterior:
         variacao = abs(novo - anterior) / abs(anterior)
         limite = VARIACAO_MAX[campo]
         if variacao > limite:
@@ -319,13 +470,24 @@ def aplica_cotacoes(
         for campo in ORDEM_MERCADO:
             bruto = recebido.get(campo)
             anterior = atual.get(campo)
-            ok, motivo = valida(campo, bruto, anterior, forcar=forcar)
+            decisao = None
+            if campo == "dividend_yield_pct":
+                # market_cap vem antes do yield em ORDEM_MERCADO: o cruzamento
+                # usa o valor de hoje, ja validado.
+                caixa = yield_de_caixa_pct(empresa, atual.get("market_cap"))
+                decisao = arbitra_yield(bruto, caixa)
+                bruto = decisao.valor
+            ok, motivo = valida(
+                campo, bruto, anterior, forcar=forcar, cruzado=bool(decisao and decisao.cruzado)
+            )
             if not ok:
                 if bruto is not None:
                     rel.rejeitou(ticker, campo, bruto, motivo, anterior)
                 continue
             houve_campo_valido = True
             novo = arredonda(campo, float(bruto))
+            if decisao is not None and decisao.origem == ORIGEM_CAIXA:
+                rel.substituiu(ticker, campo, decisao, novo)
             if novo != anterior:
                 rel.mudou(ticker, campo, anterior, novo)
                 atual[campo] = novo
@@ -432,7 +594,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     # "producao_kboed" nao existe no nivel da empresa (vive dentro de anual /
     # q_recente), entao a checagem antiga comparava None com None e nao valia nada.
-    for antes, depois in zip(dados["empresas"], conferido["empresas"]):
+    # strict=True e seguro: o AssertionError acima ja garante o mesmo tamanho.
+    for antes, depois in zip(dados["empresas"], conferido["empresas"], strict=True):
         if antes.get("ticker") != depois.get("ticker"):
             raise AssertionError(
                 f"reescrita trocou a ordem dos tickers: {antes.get('ticker')} -> {depois.get('ticker')}"

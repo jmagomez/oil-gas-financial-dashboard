@@ -15,9 +15,7 @@ ignore = [
 # A lista e finita e fechavel: ao mexer num desses arquivos, limpe a regra dele
 # e apague a linha daqui. Nao acrescente arquivo novo a esta secao.
 [tool.ruff.lint.per-file-ignores]
-"build_email.py" = ["F541"]                        # f-string sem placeholder
 "update_fundamentals.py" = ["F401", "B007", "B904"]  # import sys ocioso, loop var, raise from
-"update_market_data.py" = ["B904", "B905"]           # raise from, zip sem strict=
 "tests/test_update_fundamentals.py" = ["I001"]        # ordem dos imports
 
 [tool.pytest.ini_options]

@@ -151,7 +151,7 @@ def bloco_tabela(data, variacoes):
     for c, _, casas, origem in CAMPOS:
         if c not in COM_MEDIANA:
             medianas.append(
-                f"<td style='padding:7px 10px;text-align:right;color:#999'>—</td>"
+                "<td style='padding:7px 10px;text-align:right;color:#999'>—</td>"
             )
             continue
         vals = [valor_do_campo(e, c, origem) for e in empresas]
@@ -180,21 +180,42 @@ def bloco_tabela(data, variacoes):
     )
 
 
-def bloco_observacoes(problemas):
+def texto_substituicao(s):
+    """Uma substituicao de fonte (ver update_market_data.arbitra_yield), em prosa."""
+    fonte = "sem valor" if s.get("valor_fonte") is None else f"{num(s['valor_fonte'])}%"
+    razao = f", razão {num(s['razao'])}x" if s.get("razao") is not None else ""
+    causa = (
+        " O Yahoo cruza o dividendo da ação ordinária (e da moeda local) com o preço do ADS."
+        if s.get("valor_fonte") is not None
+        else ""
+    )
+    return (
+        f"{s['ticker']} · {s['campo']}: a fonte de mercado informou {fonte}; "
+        f"usado {num(s['valor_usado'])}% (dividendos pagos em 12 meses ÷ market cap{razao}).{causa}"
+    )
+
+
+def bloco_observacoes(problemas, substituicoes=()):
     """Caracteristicas permanentes da base -- nao sao incidentes do dia.
 
     Antes isto se chamava "Avisos de validacao" e repetia as mesmas duas linhas
     todo dia. Alerta que nunca muda deixa de ser lido, e no dia em que aparecer
     um terceiro item de verdade ele some no meio dos dois de sempre. O nome
     agora diz o que a lista e; o que exige acao esta em bloco_alertas, no topo.
+
+    As substituicoes de fonte moram aqui pelo mesmo criterio: o descasamento de
+    ADS do Yahoo e estrutural (BP, Shell e Petrobras todo dia), a rotina o
+    resolve sozinha, e transforma-lo em alerta foi o que fez "Exige atencao"
+    abrir o e-mail por duas semanas sem que houvesse nada a fazer.
     """
+    problemas = list(problemas) + [texto_substituicao(s) for s in substituicoes]
     if not problemas:
         return ""
     itens = "".join(f"<li style='margin-bottom:3px'>{html.escape(p)}</li>" for p in problemas)
     return (
         "<div style='margin-top:18px;padding:10px 12px;background:#f7f7f7;"
         "border-left:3px solid #d0d0d0;border-radius:4px'>"
-        f"<div style='font-size:13px;color:#555;font-weight:bold;margin-bottom:6px'>"
+        "<div style='font-size:13px;color:#555;font-weight:bold;margin-bottom:6px'>"
         f"Ressalvas conhecidas da base ({len(problemas)})</div>"
         "<div style='font-size:12px;color:#888;margin-bottom:6px'>"
         "Características estáveis dos dados, não ocorrências desta execução.</div>"
@@ -232,7 +253,7 @@ def montar(relatorio, data, pages_url=""):
   </p>
   {bloco_alertas(relatorio)}
   {bloco_tabela(data, variacoes)}
-  {bloco_observacoes(problemas)}
+  {bloco_observacoes(problemas, relatorio.get("substituicoes", []))}
   {link}
   <p style="color:#999;font-size:12px;margin-top:14px">
     Gerado automaticamente em {html.escape(str(gerado))} · mercado: Yahoo Finance ·
