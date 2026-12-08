@@ -6,6 +6,7 @@ aqui alimentamos o resto do modulo com respostas fabricadas.
 
 from __future__ import annotations
 
+import copy
 import difflib
 import json
 import re
@@ -67,13 +68,23 @@ def test_yield_ausente_devolve_none():
 #
 # Na epoca isso foi barrado pelo limite de VARIACAO, e so porque existia valor
 # anterior bom. A faixa absoluta comeca em zero, entao num ticker novo o 0,76%
-# passaria. Estes testes fecham esse caminho.
+# passaria.
+#
+# ATENCAO -- CORRECAO POSTERIOR (08/12/2026). O primeiro conserto, "preferir o
+# yield pronto do Yahoo", NAO resolveu a razao de ADS: BP, Shell e Petrobras
+# continuaram chegando errados mesmo pelo trailingAnnualDividendYield (0,77%,
+# ~1,6% e ~23%), porque o numerador do Yahoo segue na base da acao ordinaria
+# e da moeda local. Os testes desta secao cobrem so a NORMALIZACAO DE ESCALA e a
+# ordem das fontes; o cruzamento que de fato trata o NIVEL esta no fim deste
+# arquivo (secao "Dividend yield: cruzamento com o caixa pago").
 # ---------------------------------------------------------------------------
 def test_yield_do_yahoo_vence_a_taxa_caso_bp():
-    """O yield pronto do Yahoo e coerente com o preco dele; a taxa nao era.
+    """Ordem das fontes: o yield pronto precede o calculo taxa/preco.
 
-    BP: taxa 0.34 (por ordinaria) sobre preco 44.53 (por ADS) dava 0,76%.
-    Com o yield do Yahoo disponivel, ele e usado e o erro de 6x desaparece.
+    Fixa so a PRECEDENCIA, com um yield de 0.0471 fabricado. Na producao o
+    proprio `trailingAnnualDividendYield` da BP veio ~0.0077, igualmente errado
+    -- ver o aviso acima e a secao de cruzamento ao fim do arquivo. Nao leia este teste como
+    prova de que o yield do Yahoo e imune a razao de ADS: nao e.
     """
     info = {"trailingAnnualDividendRate": 0.34, "trailingAnnualDividendYield": 0.0471}
     assert umd.normaliza_yield(info, 44.53) == pytest.approx(4.71)
@@ -82,11 +93,12 @@ def test_yield_do_yahoo_vence_a_taxa_caso_bp():
 def test_descasamento_de_adr_SEM_cruzamento_ainda_passa():
     """Limite conhecido, afirmado de proposito.
 
-    Sem `trailingAnnualDividendYield` nao ha com o que cruzar, e 0,76% esta
-    dentro de qualquer faixa de plausibilidade razoavel -- nao existe piso
-    absoluto que separe "dividendo pequeno" de "unidade errada". A defesa que
-    resta e o limite de VARIACAO contra o valor anterior, que foi o que barrou
-    a BP em producao.
+    `normaliza_yield` sozinha nao enxerga o descasamento: 0,76% esta dentro de
+    qualquer faixa de plausibilidade razoavel -- nao existe piso absoluto que
+    separe "dividendo pequeno" de "unidade errada". Quem enxerga e o cruzamento
+    com o caixa pago (`arbitra_yield`), que so atua quando ha dividendos pagos
+    em 12 meses no arquivo; sem eles, resta o limite de VARIACAO contra o valor
+    anterior -- que barrou a BP, mas deixou a Shell passar (erro de nivel).
 
     Este teste existe para que a lacuna seja explicita: se alguem "consertar"
     isto com um piso maior, vai rejeitar yields baixos legitimos.
@@ -395,3 +407,264 @@ def test_rede_de_seguranca_pega_bloco_de_mercado_trocado(tmp_path, monkeypatch):
 
     with pytest.raises(AssertionError, match="bloco de mercado gravado"):
         umd.main(["--json", str(alvo)])
+
+
+# ---------------------------------------------------------------------------
+# Dividend yield: cruzamento com o caixa pago em 12 meses
+#
+# Nasceu de um incidente real, visivel no historico de commits `dados: atualiza
+# mercado`: de 24/11/2026 a 08/12/2026, TODO dia, o yield da BP (~0,77%) e o da
+# Petrobras (~23-25%) eram recusados pelo limite de variacao e o e-mail abria
+# com "Exige atencao". O alarme estava certo em recusar e errado em ser
+# permanente:
+#
+#   - os dois valores do Yahoo estavam ERRADOS (razao de ADS 6:1 na BP;
+#     dividendo em BRL sobre preco em USD, ADS = 2 acoes, na Petrobras);
+#   - por isso o valor anterior nunca avancava e os dois campos ficaram presos
+#     nos numeros de 20/07/2026 -- meses de defasagem num campo que a tela
+#     rotula como "snapshot de mercado de hoje";
+#   - a Shell fez o caminho inverso: o erro de ADS (2:1) derrubou o yield de
+#     3,43% para ~1,6%, abaixo dos 60% do limite, foi ACEITO e ficou no arquivo
+#     como se fosse certo.
+#
+# Limite de variacao enxerga salto, nunca nivel. Estes testes fixam o cruzamento
+# que passou a cobrir o nivel. Leem o snapshot congelado (tests/fixtures/
+# LEIA-ME.md): os dividendos pagos sao injetados no teste.
+# ---------------------------------------------------------------------------
+def _empresa_minima(trimestres):
+    """Ultimo item de `trimestres` e o q_recente; o resto, o historico."""
+    *antes, ultimo = trimestres
+    return {
+        "q_recente": {"trimestre": "Q3 2026", "dividendos_pagos": ultimo},
+        "historico": [{"periodo": f"p{i}", "dividendos_pagos": v} for i, v in enumerate(antes)],
+    }
+
+
+def test_yield_de_caixa_da_bp_com_os_dividendos_pagos_do_arquivo():
+    # BP: 1.276 + 1.278 + 1.302 + 1.345 = 5.201 sobre market cap 114.516.
+    emp = _empresa_minima([1276, 1278, 1302, 1345])
+    assert umd.yield_de_caixa_pct(emp, 114_516) == pytest.approx(4.5416, abs=1e-3)
+
+
+def test_yield_de_caixa_usa_so_os_ultimos_quatro_trimestres():
+    emp = _empresa_minima([9999, 1276, 1278, 1302, 1345])
+    assert umd.yield_de_caixa_pct(emp, 114_516) == pytest.approx(4.5416, abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    "trimestres",
+    [
+        [1278, 1302, 1345],  # janela de 3: incompleta
+        [None, 1278, 1302, 1345],  # um trimestre ausente
+        [0, 0, 0, 0],  # zero: linha ausente, nao suspensao
+    ],
+)
+def test_yield_de_caixa_sem_base_devolve_none(trimestres):
+    assert umd.yield_de_caixa_pct(_empresa_minima(trimestres), 114_516) is None
+
+
+def test_yield_de_caixa_sem_market_cap_devolve_none():
+    emp = _empresa_minima([1276, 1278, 1302, 1345])
+    assert umd.yield_de_caixa_pct(emp, None) is None
+    assert umd.yield_de_caixa_pct(emp, 0) is None
+
+
+@pytest.mark.parametrize(
+    "fonte,caixa",
+    [(2.54, 2.61), (3.32, 3.36), (3.93, 4.01), (4.65, 4.41)],  # XOM, CVX, EQNR, TTE em 08/12/2026
+)
+def test_yield_corroborado_pelo_caixa_e_mantido(fonte, caixa):
+    d = umd.arbitra_yield(fonte, caixa)
+    assert d.origem == umd.ORIGEM_FONTE and d.valor == fonte and d.cruzado
+
+
+@pytest.mark.parametrize(
+    "nome,fonte,caixa,razao_aprox",
+    [
+        ("BP", 0.7656, 4.54, 5.9),  # ADS = 6 ordinarias
+        ("SHEL", 1.58, 3.05, 1.93),  # ADS = 2 ordinarias
+        ("PBR", 23.19, 6.34, 0.27),  # dividendo em BRL sobre preco em USD
+    ],
+)
+def test_yield_descasado_e_substituido_pelo_caixa(nome, fonte, caixa, razao_aprox):
+    d = umd.arbitra_yield(fonte, caixa)
+    assert d.origem == umd.ORIGEM_CAIXA and d.valor == caixa
+    assert d.valor_fonte == fonte
+    assert d.razao == pytest.approx(razao_aprox, rel=0.05)
+    assert "diverge" in d.motivo
+
+
+def test_sem_referencia_de_caixa_o_yield_da_fonte_segue_para_as_defesas_antigas():
+    d = umd.arbitra_yield(0.77, None)
+    assert d.valor == 0.77 and not d.cruzado and d.origem == umd.ORIGEM_FONTE
+
+
+def test_fonte_sem_yield_usa_o_caixa():
+    d = umd.arbitra_yield(None, 4.54)
+    assert d.origem == umd.ORIGEM_CAIXA and d.valor == 4.54 and d.cruzado
+
+
+def test_fonte_diz_zero_mas_houve_pagamento_prevalece_o_caixa():
+    d = umd.arbitra_yield(0.0, 4.54)
+    assert d.origem == umd.ORIGEM_CAIXA and d.valor == 4.54
+
+
+def test_regua_do_cruzamento_e_simetrica_nas_duas_direcoes():
+    r = umd.RAZAO_MAX_CRUZAMENTO
+    assert umd.arbitra_yield(4.0, 4.0 * r * 0.99).origem == umd.ORIGEM_FONTE  # caixa maior
+    assert umd.arbitra_yield(4.0, 4.0 / r * 1.01).origem == umd.ORIGEM_FONTE  # caixa menor
+    assert umd.arbitra_yield(4.0, 4.0 * r * 1.01).origem == umd.ORIGEM_CAIXA
+    assert umd.arbitra_yield(4.0, 4.0 / r * 0.99).origem == umd.ORIGEM_CAIXA
+
+
+def _dados_com_caixa(dados, ticker, anterior, market_cap, pagos):
+    emp = next(e for e in dados["empresas"] if e["ticker"] == ticker)
+    *antes, ultimo = pagos
+    emp["q_recente"]["dividendos_pagos"] = ultimo
+    # Rotulos no formato real do arquivo ("2025-Q2"): `enriquecer` os parseia.
+    emp["historico"] = [
+        {"periodo": f"2025-Q{2 + i}", "dividendos_pagos": v} for i, v in enumerate(antes)
+    ]
+    emp["mercado"].update({"dividend_yield_pct": anterior, "market_cap": market_cap})
+    return emp
+
+
+def test_regua_do_cruzamento_e_a_mesma_do_validate_do_dashboard(dados):
+    """O que o dashboard ACUSA e o que a rotina SUBSTITUI nao podem divergir.
+
+    A constante 1,35 existe em dois arquivos (build_dashboard.validate nao foi
+    tocado para nao reemitir 43 KB por um literal). Este teste compara o
+    COMPORTAMENTO dos dois lados da fronteira.
+    """
+    import build_dashboard as bd
+
+    _dados_com_caixa(dados, "BP", 4.70, 110_559, [1276, 1278, 1302, 1345])
+    enriquecido = bd.enriquecer(dados)
+    bp = next(e for e in enriquecido["empresas"] if e["ticker"] == "BP")
+    caixa = bp["q_recente"]["derivados"]["dividend_yield_caixa_pct"]
+    assert caixa, "pre-condicao: o build derivou o yield de caixa"
+
+    def acusado(yield_mercado):
+        bp["mercado"]["dividend_yield_pct"] = yield_mercado
+        return any(p.startswith("BP: dividend yield de mercado") for p in bd.validate(enriquecido))
+
+    dentro, fora = caixa / 1.30, caixa / 1.40
+    assert not acusado(dentro) and acusado(fora)
+    assert umd.arbitra_yield(dentro, caixa).origem == umd.ORIGEM_FONTE
+    assert umd.arbitra_yield(fora, caixa).origem == umd.ORIGEM_CAIXA
+
+
+def _cot(**kw):
+    base = {c: None for c in umd.ORDEM_MERCADO}
+    base.update(kw)
+    return base
+
+
+def test_incidente_bp_yield_errado_nao_congela_mais_e_nao_vira_rejeicao(dados):
+    # Estado real: 4.71 preso desde julho; Yahoo manda 0.76559335 todo dia.
+    _dados_com_caixa(dados, "BP", 4.71, 114_516, [1276, 1278, 1302, 1345])
+    finais, rel = umd.aplica_cotacoes(
+        dados, {"BP": _cot(market_cap=114_516, dividend_yield_pct=0.76559335)}
+    )
+    assert finais["BP"]["dividend_yield_pct"] == pytest.approx(4.54, abs=0.005)
+    assert rel.rejeicoes == []  # o e-mail nao abre mais com "Exige atencao"
+    assert [s["ticker"] for s in rel.substituicoes] == ["BP"]
+    assert rel.substituicoes[0]["valor_fonte"] == 0.76559335
+
+
+def test_incidente_pbr_yield_em_moeda_errada(dados):
+    _dados_com_caixa(dados, "PBR", 5.34, 107_234, [1498, 2213, 1512, 1573])
+    finais, rel = umd.aplica_cotacoes(
+        dados, {"PBR": _cot(market_cap=107_234, dividend_yield_pct=23.189092)}
+    )
+    assert finais["PBR"]["dividend_yield_pct"] == pytest.approx(6.34, abs=0.005)
+    assert rel.rejeicoes == []
+
+
+def test_incidente_shell_erro_de_nivel_aceito_antes_e_corrigido_agora(dados):
+    """O caso inverso: o valor ERRADO estava no arquivo, e o certo e +93%.
+
+    Sem o `cruzado`, o limite de variacao de 60% rejeitaria o yield correto
+    (3,05) por compara-lo com o errado preso (1,58) -- o congelamento por outro
+    caminho.
+    """
+    _dados_com_caixa(dados, "SHEL", 1.58, 278_215, [2069, 2100, 2164, 2152])
+    finais, rel = umd.aplica_cotacoes(
+        dados, {"SHEL": _cot(market_cap=278_215, dividend_yield_pct=1.58)}
+    )
+    assert finais["SHEL"]["dividend_yield_pct"] == pytest.approx(3.05, abs=0.005)
+    assert rel.rejeicoes == []
+    assert rel.mudancas[-1]["campo"] == "dividend_yield_pct"
+
+
+def test_yield_correto_da_fonte_continua_sendo_o_da_fonte_e_nao_gera_substituicao(dados):
+    _dados_com_caixa(dados, "XOM", 2.55, 661_446, [4366, 4334, 4299, 4264])
+    finais, rel = umd.aplica_cotacoes(
+        dados, {"XOM": _cot(market_cap=661_446, dividend_yield_pct=2.54)}
+    )
+    assert finais["XOM"]["dividend_yield_pct"] == 2.54
+    assert rel.substituicoes == [] and rel.rejeicoes == []
+
+
+def test_sem_caixa_o_limite_de_variacao_continua_valendo(dados):
+    """Rede de seguranca antiga preservada onde nao ha com o que cruzar."""
+    pbr = dados["empresas"][-1]
+    anterior = pbr["mercado"]["dividend_yield_pct"]
+    finais, rel = umd.aplica_cotacoes(
+        dados, {pbr["ticker"]: _cot(dividend_yield_pct=anterior * 4.4)}
+    )
+    assert finais[pbr["ticker"]]["dividend_yield_pct"] == anterior
+    assert any(r["campo"] == "dividend_yield_pct" for r in rel.rejeicoes)
+
+
+def test_faixa_de_plausibilidade_vale_para_o_valor_de_caixa(dados):
+    """Dividendo pago absurdo no arquivo nao pode virar yield de 360%."""
+    _dados_com_caixa(dados, "XOM", 2.55, 1_000, [90_000, 90_000, 90_000, 90_000])
+    finais, rel = umd.aplica_cotacoes(
+        dados, {"XOM": _cot(market_cap=1_000, dividend_yield_pct=2.54)}
+    )
+    assert finais["XOM"]["dividend_yield_pct"] == 2.55  # mantido
+    assert any("faixa" in r["motivo"] for r in rel.rejeicoes)
+
+
+def test_main_reproduz_o_incidente_de_08_12_2026(dados, tmp_path, monkeypatch):
+    """De ponta a ponta, com os valores EXATOS que o Yahoo devolveu no dia."""
+    import build_dashboard as bd
+
+    _dados_com_caixa(dados, "BP", 4.71, 114_516, [1276, 1278, 1302, 1345])
+    _dados_com_caixa(dados, "PBR", 5.34, 107_234, [1498, 2213, 1512, 1573])
+    _dados_com_caixa(dados, "SHEL", 1.68, 278_215, [2069, 2100, 2164, 2152])
+    alvo = tmp_path / "d.json"
+    alvo.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+
+    cotacoes = {e["ticker"]: dict(e["mercado"]) for e in dados["empresas"]}
+    cotacoes["BP"]["dividend_yield_pct"] = 0.76870904  # 6x menor: ADS
+    cotacoes["PBR"]["dividend_yield_pct"] = 23.723468  # BRL sobre USD
+    cotacoes["SHEL"]["dividend_yield_pct"] = 1.58  # 2x menor: ADS
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda _t: copy.deepcopy(cotacoes))
+
+    relatorio = tmp_path / "rel.json"
+    assert umd.main(["--json", str(alvo), "--relatorio", str(relatorio)]) == 0
+
+    rel = json.loads(relatorio.read_text(encoding="utf-8"))
+    assert rel["rejeicoes"] == [], "o yield descasado agora e SUBSTITUIDO, nao recusado"
+    assert {s["ticker"] for s in rel["substituicoes"]} == {"BP", "PBR", "SHEL"}
+
+    gravado = json.loads(alvo.read_text(encoding="utf-8"))
+    por_ticker = {e["ticker"]: e["mercado"]["dividend_yield_pct"] for e in gravado["empresas"]}
+    assert por_ticker["BP"] == pytest.approx(4.54, abs=0.005)
+    assert por_ticker["PBR"] == pytest.approx(6.34, abs=0.005)
+    assert por_ticker["SHEL"] == pytest.approx(3.05, abs=0.005)
+    # E o arquivo reescrito passa pela propria validacao do dashboard, sem a
+    # ressalva de ADR que a Shell carregava todo dia.
+    problemas = bd.validate(bd.enriquecer(gravado))
+    assert not [p for p in problemas if "razão de ADR" in p]
+
+
+def test_relatorio_serializa_as_substituicoes_e_o_resumo_as_lista(dados):
+    _dados_com_caixa(dados, "BP", 4.71, 114_516, [1276, 1278, 1302, 1345])
+    _, rel = umd.aplica_cotacoes(
+        dados, {"BP": _cot(market_cap=114_516, dividend_yield_pct=0.7656)}
+    )
+    assert rel.para_json()["substituicoes"][0]["origem"] == umd.ORIGEM_CAIXA
+    assert "substituido" in rel.resumo()
