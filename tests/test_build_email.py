@@ -35,6 +35,7 @@ def relatorio():
         "rejeicoes": [{"ticker": "BP", "campo": "pe", "valor": 12.68,
                        "motivo": "variacao acima do limite", "mantido": 4.90}],
         "falhas": [],
+        "variacao_dia": {"XOM": 0.91, "PBR": -2.53},
     }
 
 
@@ -68,6 +69,20 @@ def test_variacao_do_dia_continua_como_coluna(dados, relatorio):
     h = be.montar(relatorio, dados)
     assert "Var. dia" in h
     assert "+0,91%" in h and "-2,53%" in h
+
+
+def test_var_dia_nao_e_a_diferenca_entre_duas_execucoes(dados, relatorio):
+    """Reexecucao de 12/12/2026: preco igual ao da execucao anterior, nenhuma
+    mudanca de preco no relatorio -- e a coluna tem de mostrar o pregao."""
+    rel = dict(relatorio, mudancas=[], variacao_dia={"SHEL": -5.44})
+    h = be.montar(rel, dados)
+    assert "-5,44%" in h
+
+
+def test_relatorio_sem_variacao_dia_nao_cai_para_o_diff_de_execucoes(dados, relatorio):
+    rel = {k: v for k, v in relatorio.items() if k != "variacao_dia"}
+    h = be.montar(rel, dados)
+    assert "+0,91%" not in h and "-2,53%" not in h
 
 
 # ---------------------------------------------------------------------------

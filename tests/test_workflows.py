@@ -36,3 +36,29 @@ def test_workflow_com_simulacao_so_passa_mensagem_de_commit_fora_dela(nome):
     mensagem = next(ln for ln in texto.splitlines() if ln.strip().startswith("mensagem:"))
     assert "inputs.dry_run != true &&" in mensagem
     assert mensagem.rstrip().endswith("|| '' }}\"")
+
+
+_USES = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)", re.M)
+
+
+@pytest.mark.parametrize(
+    "arquivo",
+    WORKFLOWS + sorted((WORKFLOWS[0].parent.parent / "actions").glob("*/action.yml")),
+    ids=lambda p: p.parent.name + "/" + p.name,
+)
+def test_action_de_terceiro_e_fixada_por_sha_de_commit(arquivo):
+    """Tag e mutavel; quem recebe segredo (a de e-mail recebe a senha SMTP) nao
+    pode rodar codigo que mude sem um commit aqui. `actions/*` (do proprio
+    GitHub) e as compostas locais ficam fora."""
+    for ref in _USES.findall(_sem_comentarios(arquivo)):
+        if ref.startswith(("./", "actions/")):
+            continue
+        assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", ref), f"{arquivo.name}: {ref}"
+
+
+def test_e_mail_declara_o_endereco_do_remetente():
+    """`from` so com o nome dependia de o Gmail reescrever o remetente; a
+    action valida o formato desde a v16 e o documenta como `Nome <endereco>`."""
+    texto = (WORKFLOWS[0].parent / "atualiza-mercado.yml").read_text(encoding="utf-8")
+    [linha] = [x for x in texto.splitlines() if x.strip().startswith("from:")]
+    assert re.search(r"<\$\{\{ secrets\.MAIL_USERNAME \}\}>", linha)

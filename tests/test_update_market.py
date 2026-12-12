@@ -10,7 +10,7 @@ import copy
 import difflib
 import json
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -20,6 +20,16 @@ RAIZ = Path(__file__).resolve().parents[1]
 import update_market_data as umd  # noqa: E402
 
 SNAPSHOT = RAIZ / "tests" / "fixtures" / "indicadores_snapshot.json"
+
+
+@pytest.fixture(autouse=True)
+def _mercado_fechado(monkeypatch):
+    """Fixa o relogio de `main` fora do pregao (sabado, 12/12/2026, 18h UTC).
+
+    Sem isto, o CI que rodasse entre 9h30 e 16h15 em Nova York veria `main`
+    adiar a carga e os testes de ponta a ponta falhariam conforme a hora.
+    """
+    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 12, 18, 0, tzinfo=timezone.utc))
 
 
 @pytest.fixture()
@@ -147,6 +157,37 @@ def test_market_cap_convertido_de_unidades_para_milhoes():
 
 def test_preco_cai_para_previous_close_quando_mercado_fechado():
     assert umd.extrai_campos({"previousClose": 42.0})["preco_acao"] == 42.0
+
+
+def test_variacao_do_pregao_vem_do_par_preco_e_fechamento_anterior():
+    # SHEL na carga de 12/12/2026: 97,87 -> 92,55.
+    info = {"regularMarketPrice": 92.55, "regularMarketPreviousClose": 97.87}
+    assert umd.variacao_ultimo_pregao(info) == pytest.approx(-5.44, abs=0.01)
+    assert umd.extrai_campos(info)["var_dia_pct"] == pytest.approx(-5.44, abs=0.01)
+
+
+def test_variacao_do_pregao_ignora_o_campo_percentual_ambiguo_da_fonte():
+    info = {"regularMarketPrice": 101.0, "regularMarketPreviousClose": 100.0,
+            "regularMarketChangePercent": 0.01}  # fracao ou %? nao importa
+    assert umd.variacao_ultimo_pregao(info) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("info", [
+    {"previousClose": 42.0},                                   # preco caiu para o anterior: 0% falso
+    {"regularMarketPrice": 42.0},                              # sem fechamento anterior
+    {"regularMarketPrice": 42.0, "regularMarketPreviousClose": 0},
+    {"regularMarketPrice": 60.0, "regularMarketPreviousClose": 40.0},  # +50%: dado, nao mercado
+])
+def test_variacao_do_pregao_sem_base_confiavel_fica_vazia(info):
+    assert umd.variacao_ultimo_pregao(info) is None
+
+
+def test_variacao_do_pregao_vai_para_o_relatorio_e_nao_para_o_json(dados):
+    t = dados["empresas"][0]["ticker"]
+    cot = dict(dados["empresas"][0]["mercado"], var_dia_pct=-1.23)
+    finais, rel = umd.aplica_cotacoes(dados, {t: cot})
+    assert rel.para_json()["variacao_dia"] == {t: -1.23}
+    assert "var_dia_pct" not in finais[t]
 
 
 def test_booleano_nao_e_confundido_com_numero():
@@ -729,3 +770,50 @@ def test_esvaziar_um_campo_e_escrita_cirurgica_de_null(dados, tmp_path, monkeypa
     assert bp["mercado"]["dividend_yield_pct"] is None
     assert '"dividend_yield_pct": null' not in antes
     assert '"dividend_yield_pct": null' in depois
+
+
+# ---------------------------------------------------------------------------
+# Pregao aberto: preco intradiario nao e gravado como fechamento
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("utc, aberto", [
+    (datetime(2026, 12, 2, 17, 15, tzinfo=timezone.utc), True),   # 02/12: 12h15 ET, a carga real
+    (datetime(2026, 12, 2, 14, 29, tzinfo=timezone.utc), False),  # 9h29 ET (inverno, UTC-5)
+    (datetime(2026, 12, 2, 14, 30, tzinfo=timezone.utc), True),   # 9h30 ET
+    (datetime(2026, 12, 2, 21, 14, tzinfo=timezone.utc), True),   # 16h14 ET: fechamento ainda assenta
+    (datetime(2026, 12, 2, 21, 15, tzinfo=timezone.utc), False),  # 16h15 ET
+    (datetime(2026, 12, 12, 11, 43, tzinfo=timezone.utc), False), # sabado
+    (datetime(2026, 7, 1, 13, 30, tzinfo=timezone.utc), True),    # verao (UTC-4): 9h30 ET
+    (datetime(2026, 7, 1, 20, 15, tzinfo=timezone.utc), False),   # verao: 16h15 ET
+])
+def test_pregao_aberto_segue_o_relogio_de_nova_york_com_horario_de_verao(utc, aberto):
+    assert umd.pregao_aberto(utc) is aberto
+
+
+def test_main_com_pregao_aberto_nao_consulta_nem_grava(dados, tmp_path, monkeypatch):
+    alvo = tmp_path / "d.json"
+    alvo.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+    antes = alvo.read_text(encoding="utf-8")
+    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 2, 17, 15, tzinfo=timezone.utc))
+
+    def _nao_chame(_t):
+        raise AssertionError("consultou a fonte com o pregao aberto")
+
+    monkeypatch.setattr(umd, "busca_cotacoes", _nao_chame)
+    relatorio = tmp_path / "r.json"
+    assert umd.main(["--json", str(alvo), "--relatorio", str(relatorio)]) == 0
+
+    assert alvo.read_text(encoding="utf-8") == antes
+    rel = json.loads(relatorio.read_text(encoding="utf-8"))
+    assert "12:15 ET" in rel["adiado"]
+    # as chaves que o resumo do workflow e o e-mail leem continuam la
+    assert rel["mudancas"] == [] and rel["rejeicoes"] == [] and rel["falhas"] == []
+
+
+def test_main_com_pregao_aberto_roda_se_pedido_explicitamente(dados, tmp_path, monkeypatch):
+    alvo = tmp_path / "d.json"
+    alvo.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 2, 17, 15, tzinfo=timezone.utc))
+    chamado = []
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda t: chamado.append(t) or {})
+    umd.main(["--json", str(alvo), "--intradiario"])
+    assert chamado
