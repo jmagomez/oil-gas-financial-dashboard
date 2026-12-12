@@ -265,6 +265,22 @@ def bloco_observacoes(problemas, descartes=(), data=None):
     )
 
 
+DIAS_SEMANA = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+               "sexta-feira", "sábado", "domingo")
+
+
+def rotulo_pregao(iso):
+    """'sexta-feira, 11/12/2026' a partir da data ISO do pregao; None sem data.
+
+    O titulo dizia "após o fechamento" sem dizer de QUAL dia, e a data visivel
+    no e-mail era a da execucao -- que o cron atrasa para o dia seguinte.
+    """
+    if not iso:
+        return None
+    d = dt.date.fromisoformat(iso)
+    return f"{DIAS_SEMANA[d.weekday()]}, {d.strftime('%d/%m/%Y')}"
+
+
 def montar(relatorio, data, pages_url=""):
     variacoes = var_por_ticker(relatorio)
     problemas = bd.validate(data)
@@ -275,6 +291,12 @@ def montar(relatorio, data, pages_url=""):
     # de quem acabara de ser promovido. Os dois afirmavam um periodo unico que,
     # na temporada de balancos, nao existe.
     periodo = bd.descreve_trimestres(bd.trimestres_recentes(data["empresas"]))
+    pregao = rotulo_pregao(relatorio.get("pregao"))
+    quando = (
+        f"no fechamento de <b>{html.escape(pregao)}</b> em Nova York"
+        if pregao
+        else "após o fechamento de Nova York"
+    )
     atualizado = ref.get("atualizado_em", "—")
     gerado = relatorio.get("gerado_em", dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
     link = (
@@ -287,7 +309,7 @@ def montar(relatorio, data, pages_url=""):
 <div style="font-family:Arial,Helvetica,sans-serif;max-width:760px">
   <h2 style="margin-bottom:4px">Óleo &amp; Gás — fechamento de mercado</h2>
   <p style="color:#666;margin-top:0;font-size:13px;line-height:1.6">
-    Preço, market cap e múltiplos das 7 majors, após o fechamento de Nova York.
+    Preço, market cap e múltiplos das 7 majors {quando}.
     O FCF yield vem dos fundamentos, que são curados a cada balanço e não mudam
     nesta rotina — trimestre de referência: <b>{html.escape(str(periodo))}</b>,
     base atualizada em {html.escape(str(atualizado))}.

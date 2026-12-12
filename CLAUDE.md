@@ -47,6 +47,7 @@ brent.py                 Brent médio por trimestre/ano (EIA, mensal); recusa m�
 brent/raw.txt            série mensal da EIA (versionada, como a PTAX)
 ptax/raw.txt             cotações diárias do Banco Central (versionado: é o que torna a conversão auditável)
 escrita_cirurgica.py     primitivas de escrita compartilhadas pelas duas rotinas acima
+calendario_nyse.py       pregões da NYSE (feriados, fechamento antecipado, horário); sem dependência
 build_email.py           corpo do e-mail diário (alertas e descartes novos no topo, ressalvas estáveis no rodapé);
                          reaproveita build_dashboard.enriquecer()/validate()
 dashboard_template.html  esqueleto HTML/CSS/JS com o placeholder __DATA_JSON__
@@ -239,13 +240,41 @@ uma, em 02/12, às 17:15 UTC (12h15 em Nova York, com o pregão aberto): preço
 intradiário gravado e enviado como "fechamento". Duas defesas, nenhuma
 suficiente sozinha:
 - o cron saiu da hora cheia (`37 22`), o pico de fila do GitHub — mitiga;
-- `update_market_data.pregao_aberto` recusa a carga entre 9h30 e 16h15 de Nova
-  York em dia útil (com horário de verão, via `zoneinfo`): nada é consultado nem
-  gravado, o relatório sai com `adiado` e o workflow **não manda e-mail** — o
-  quadro seria o de ontem sob o título de fechamento de hoje. A carga seguinte
-  pega o fechamento. Feriado da NYSE conta como aberto (não há calendário no
-  repositório): o custo é adiar uma carga que nada mudaria. `--intradiario`
-  existe para quem quiser o preço do momento de propósito; o workflow nunca o usa.
+- `calendario_nyse.pregao_aberto` recusa a carga entre a abertura (9h30) e o
+  fechamento + 15 min de Nova York **num dia de pregão** — 16h15, ou 13h15 nos
+  dias de fechamento antecipado; horário de verão via `zoneinfo`. Nada é
+  consultado nem gravado, o relatório sai com `adiado` e o workflow **não manda
+  e-mail**. `--intradiario` existe para quem quiser o preço do momento de
+  propósito; o workflow nunca o usa.
+
+**Calendário da NYSE (`calendario_nyse.py`, 12/2026).** Por regras de
+observância, não por lista de datas que venceria em silêncio: fim de semana
+desloca (sábado → sexta, domingo → segunda), **exceto Ano-Novo no sábado, que
+não é observado** (31/12 tem pregão); Sexta-feira Santa pela Páscoa gregoriana;
+Juneteenth desde 2022; fechamento às 13h em 3/7, no dia seguinte ao Thanksgiving
+e em 24/12, quando são dia de pregão. As regras reproduzem **data por data** a
+tabela oficial de 2026–2028 (nyse.com/trade/hours-calendars, consultada em
+12/12/2026), que `tests/test_calendario_nyse.py` guarda — quando a NYSE publicar
+um ano novo, acrescente-o ao teste antes de confiar na regra. Fechamento
+extraordinário (luto nacional, clima) não sai de regra: entra à mão em
+`FECHAMENTOS_EXTRAORDINARIOS` (hoje, 09/01/2025). Faltando, o custo é uma carga
+repetida, não um preço errado. Sem `exchange_calendars`/`pandas_market_calendars`
+de propósito: mesma limitação para o extraordinário, com pandas de requisito.
+
+O calendário responde também **de que pregão é o preço**
+(`ultimo_pregao_encerrado`): sábado de manhã → sexta; segunda antes da abertura
+→ sexta; noite de feriado → véspera. Três consumidores:
+- `referencia.pregao_mercado` no JSON e a nota "snapshot de mercado em …" levam
+  a data do **pregão**; `atualizado_em` continua sendo a data em que o arquivo
+  mudou. Até 12/12/2026 a nota dizia "snapshot de 12/12" para o fechamento de 11/12;
+- o commit diz `dados: atualiza mercado (fechamento de DD/MM/AAAA)` e o título
+  do e-mail, "no fechamento de sexta-feira, 11/12/2026";
+- **sem pregão novo, sem carga**: se o último pregão encerrado já é o
+  `pregao_mercado` gravado (feriado, cron repetido depois do mesmo sino), a
+  rotina não consulta, não grava e não manda e-mail (`adiado`, motivo "sem
+  pregão novo"). Disparo manual passa `--mesmo-pregao` e carrega assim mesmo.
+  Carga sem nenhuma mudança ("Nada a escrever") não grava `pregao_mercado`, e a
+  seguinte repete a consulta — inofensivo, e raro.
 - Os testes de `main` fixam o relógio (`_agora`, fixture `_mercado_fechado`):
   sem isso a suíte passaria ou falharia conforme a hora do CI.
 

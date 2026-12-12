@@ -33,6 +33,12 @@ Uso:
     python3 update_market_data.py --dry-run       # so mostra o que mudaria
     python3 update_market_data.py --forcar        # ignora o limite de variacao
     python3 update_market_data.py --relatorio r.json
+    python3 update_market_data.py --mesmo-pregao  # carrega mesmo sem pregao novo
+    python3 update_market_data.py --intradiario   # aceita o pregao aberto (preco do momento)
+
+Antes de consultar, `calendario_nyse` decide se ha o que carregar: pregao
+aberto ou fechamento ja gravado -> nada consultado, nada gravado, relatorio com
+`adiado`.
 """
 
 from __future__ import annotations
@@ -43,13 +49,13 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import build_dashboard as bd
 import escrita_cirurgica as ec
+from calendario_nyse import NOVA_YORK, pregao_aberto, ultimo_pregao_encerrado
 
 RAIZ = Path(__file__).resolve().parent
 JSON_DADOS = RAIZ / "indicadores_oleo_gas.json"
@@ -110,6 +116,9 @@ class Relatorio:
     # {ticker: variacao % do ultimo pregao, como a fonte informa}. Nao vai para
     # o JSON: e retrato do dia, so o e-mail usa. Ver `variacao_ultimo_pregao`.
     variacao_dia: dict[str, float] = field(default_factory=dict)
+    # Data (ISO) do pregao a que os precos se referem -- `ultimo_pregao_encerrado`
+    # na hora da consulta. Nao e a data em que a rotina rodou.
+    pregao: str | None = None
 
     def mudou(self, ticker: str, campo: str, antes: float | None, depois: float | None) -> None:
         var = ((depois - antes) / abs(antes) * 100) if (antes and depois is not None) else None
@@ -189,6 +198,7 @@ class Relatorio:
             "falhas": self.falhas,
             "descartes": self.descartes,
             "variacao_dia": self.variacao_dia,
+            "pregao": self.pregao,
         }
 
 
@@ -626,42 +636,28 @@ def reescreve_json(bruto: str, finais: dict[str, dict[str, float | int]]) -> str
     return saida
 
 
-def atualiza_datas(bruto: str, hoje: date) -> str:
-    """Sincroniza a data de revisao e a nota que cita o snapshot de mercado."""
+def atualiza_datas(bruto: str, hoje: date, pregao: date | None = None) -> str:
+    """Sincroniza as datas da `referencia`.
+
+    `atualizado_em` e a data em que o arquivo mudou (hoje). O snapshot de
+    mercado e `pregao_mercado` sao a data do PREGAO a que os precos se referem:
+    a carga de sabado de manha traz o fechamento de sexta, e ate 12/12/2026 a
+    nota dizia "snapshot de mercado em 12/12" para o fechamento de 11/12.
+    Sem `pregao` (chamada antiga), cai para hoje, como antes.
+    """
+    pregao = pregao or hoje
     bruto = ec.atualiza_campo_data(bruto, hoje)
-    br = hoje.strftime("%d/%m/%Y")
+    bruto = ec.atualiza_pregao_mercado(bruto, pregao)
+    br = pregao.strftime("%d/%m/%Y")
     return re.sub(r"(snapshot' de mercado em )\d{2}/\d{2}/\d{4}", rf"\g<1>{br}", bruto)
 
 
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
-NOVA_YORK = ZoneInfo("America/New_York")
-# 15 minutos alem das 16h: o leilao de fechamento e os ultimos prints ainda
-# mudam o `regularMarketPrice` logo depois do sino.
-PREGAO_NY = (time(9, 30), time(16, 15))
-
-
 def _agora() -> datetime:
     """Relogio de `main`, isolado para os testes fixarem a hora."""
     return datetime.now(timezone.utc)
-
-
-def pregao_aberto(agora: datetime) -> bool:
-    """True se `agora` cai dentro do pregao regular de Nova York (dia util).
-
-    O cron das 22:00 UTC e depois do fechamento o ano inteiro, mas o GitHub
-    atrasa execucoes agendadas por horas: entre 21/11 e 12/12/2026 as cargas
-    gravaram entre 02:58 e 13:23 UTC, e uma (02/12) as 17:15 UTC -- 12:15 em
-    Nova York, preco INTRADIARIO gravado como fechamento. Feriado da NYSE conta
-    como "aberto" aqui (nao ha calendario de feriados no repositorio): o custo
-    e adiar uma carga que nada mudaria, nunca gravar preco errado.
-    """
-    local = agora.astimezone(NOVA_YORK)
-    if local.weekday() >= 5:
-        return False
-    inicio, fim = PREGAO_NY
-    return inicio <= local.time() < fim
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -673,29 +669,53 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", type=Path, default=JSON_DADOS, help="caminho do arquivo de dados")
     parser.add_argument("--intradiario", action="store_true",
                         help="roda mesmo com o pregao de Nova York aberto (grava preco intradiario)")
+    parser.add_argument("--mesmo-pregao", action="store_true",
+                        help="consulta mesmo que o fechamento do ultimo pregao ja esteja no arquivo")
     args = parser.parse_args(argv)
 
     agora = _agora()
-    if pregao_aberto(agora) and not args.intradiario:
-        hora_ny = agora.astimezone(NOVA_YORK).strftime("%H:%M")
-        motivo = (f"pregao de Nova York aberto ({hora_ny} ET): o preco seria intradiario, "
-                  "nao o fechamento. Nada consultado, nada gravado; a proxima carga pega o fechamento.")
-        prefixo = "::warning::" if os.environ.get("GITHUB_ACTIONS") else ""
-        print(f"{prefixo}Carga adiada -- {motivo}")
+    bruto = args.json.read_text(encoding="utf-8")
+    dados = json.loads(bruto)
+
+    def _nao_carrega(motivo: str, pregao: date | None = None) -> int:
+        """Carga que nao acontece: nada consultado, nada gravado, sem e-mail.
+
+        `adiado` e a marca que o workflow le para pular o e-mail; o resto do
+        relatorio mantem as chaves que o resumo do commit le.
+        """
+        prefixo = "::notice::" if os.environ.get("GITHUB_ACTIONS") else ""
+        print(f"{prefixo}Carga nao realizada -- {motivo}")
         if args.relatorio:
-            corpo = dict(Relatorio().para_json(), adiado=motivo)
+            corpo = dict(Relatorio(pregao=pregao and pregao.isoformat()).para_json(), adiado=motivo)
             args.relatorio.write_text(json.dumps(corpo, ensure_ascii=False, indent=2) + "\n",
                                       encoding="utf-8")
         return 0
 
-    bruto = args.json.read_text(encoding="utf-8")
-    dados = json.loads(bruto)
+    if pregao_aberto(agora) and not args.intradiario:
+        hora_ny = agora.astimezone(NOVA_YORK).strftime("%H:%M")
+        return _nao_carrega(
+            f"pregao de Nova York aberto ({hora_ny} ET): o preco seria intradiario, nao o "
+            "fechamento. A proxima carga pega o fechamento."
+        )
+
+    pregao = ultimo_pregao_encerrado(agora)
+    ja_no_arquivo = dados.get("referencia", {}).get("pregao_mercado")
+    if ja_no_arquivo == pregao.isoformat() and not args.mesmo_pregao and not args.intradiario:
+        # Feriado, fim de semana ou cron que disparou duas vezes depois do mesmo
+        # sino: o Yahoo devolveria o fechamento que ja esta gravado.
+        return _nao_carrega(
+            f"sem pregao novo: o fechamento de {pregao.strftime('%d/%m/%Y')} ja esta no arquivo.",
+            pregao,
+        )
+
     tickers = [e["ticker"] for e in dados["empresas"]]
 
     print(f"Consultando {len(tickers)} tickers: {', '.join(tickers)}")
     cotacoes = busca_cotacoes(tickers)
 
     finais, rel = aplica_cotacoes(dados, cotacoes, forcar=args.forcar)
+    # Com --intradiario o preco e do pregao em curso, nao de um fechamento.
+    rel.pregao = None if pregao_aberto(agora) else pregao.isoformat()
     print(rel.resumo())
 
     if args.relatorio:
@@ -713,7 +733,11 @@ def main(argv: list[str] | None = None) -> int:
         print("\nNada a escrever.")
         return 0
 
-    novo = atualiza_datas(reescreve_json(bruto, finais), date.today())
+    novo = atualiza_datas(
+        reescreve_json(bruto, finais),
+        date.today(),
+        None if pregao_aberto(agora) else pregao,
+    )
 
     # Rede de seguranca: o texto reescrito tem de continuar sendo JSON valido e
     # so pode diferir do original nos campos de mercado e nas datas.

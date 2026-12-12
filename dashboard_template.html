@@ -1590,7 +1590,11 @@ const FORMULAS = [
 function renderFooter(){
   const ref = DATA.referencia;
   let html = `<h4>Metodologia</h4>Ano fiscal = ${rotuloAno()} (derivado do ano de cada empresa; ano fiscal = ano civil nas sete). Trimestre recente = ${descreveTrimestres()} (derivado do trimestre de cada empresa). Fonte principal: ${ref.fonte_principal}.`;
-  html += ` Fundamentos coletados em ${ref.data_consulta} e revisados a cada balanço; dados de mercado atualizados em ${ref.atualizado_em} (versão ${ref.versao_dados}).`;
+  // pregao_mercado: a data do PREGAO a que os precos se referem (calendario da
+  // NYSE). atualizado_em e a data em que o arquivo mudou -- o cron atrasa, e a
+  // carga de sabado traz o fechamento de sexta.
+  const pregao = ref.pregao_mercado ? ` (fechamento de ${ref.pregao_mercado.split('-').reverse().join('/')} em Nova York)` : '';
+  html += ` Fundamentos coletados em ${ref.data_consulta} e revisados a cada balanço; dados de mercado atualizados em ${ref.atualizado_em}${pregao} (versão ${ref.versao_dados}).`;
 
   html += '<h4>Indicadores derivados</h4><div class="formula-grid">';
   FORMULAS.forEach(([n, f]) => html += `<div>${n}: <code>${f}</code></div>`);

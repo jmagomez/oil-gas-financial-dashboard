@@ -54,7 +54,7 @@ Os dados têm dois regimes, e é essa separação que sustenta a automação:
 
 ### Mercado — automático
 
-O workflow `.github/workflows/atualiza-mercado.yml` roda de segunda a sexta às 22:37 UTC (depois do fechamento de NY; o GitHub costuma atrasar essa execução em horas, e se ela cair dentro do pregão seguinte a rotina não grava nada e espera o fechamento), busca os dados no Yahoo Finance, regenera HTML e CSV, roda os testes e só então commita. Para rodar na mão: aba **Actions → Atualiza dados de mercado → Run workflow**, que tem a opção *dry run*.
+O workflow `.github/workflows/atualiza-mercado.yml` roda de segunda a sexta às 22:37 UTC (depois do fechamento de NY; o GitHub costuma atrasar essa execução em horas, e se ela cair dentro do pregão seguinte a rotina não grava nada e espera o fechamento). A rotina segue o **calendário da NYSE** (feriados e fechamentos antecipados às 13h, conferidos contra a tabela oficial de 2026–2028): em feriado, ou quando o fechamento do último pregão já está gravado, ela não consulta nem manda e-mail. O arquivo registra a data do **pregão** a que os preços se referem (`referencia.pregao_mercado`), que não é a data em que a rotina rodou. Depois disso a rotina busca os dados no Yahoo Finance, regenera HTML e CSV, roda os testes e só então commita. Para rodar na mão: aba **Actions → Atualiza dados de mercado → Run workflow**, que tem a opção *dry run*.
 
 ```bash
 pip install -r requirements-market.txt
@@ -69,7 +69,8 @@ A rotina é deliberadamente desconfiada da fonte: valor fora de faixa de plausib
 - **Faixa vermelha "Exige atenção"** — um valor foi **recusado** (a fonte mudou ou deu um salto suspeito), um ticker **ficou sem dado**, ou um dividend yield **passou a divergir** do caixa hoje (descarte novo, com os números). Valor recusado mantém o anterior; valor descartado deixa o campo vazio. É o único bloco que pede ação.
 - **"Ressalvas conhecidas da base"**, no rodapé — características estáveis dos dados, em texto que não muda de um dia para o outro. Para o dividend yield é uma linha só: "Dividend yield de mercado vazio para BP, Petrobras e Shell…". Se essa linha mudar, mudou o conjunto de empresas. A divergência de margem da BP (lucro atribuível × consolidado, por causa dos não controladores) também aparece aqui.
 - **"Var. dia"** — variação do último pregão (fechamento contra o fechamento anterior) do papel negociado em Nova York, como a fonte informa. "—" quer dizer sem base confiável para a conta, nunca zero.
-- **Sem e-mail num dia útil** pode ser carga adiada: o GitHub disparou a rotina com o pregão aberto, e ela se recusa a gravar preço intradiário como fechamento. O aviso fica na execução, em Actions; a carga seguinte traz o fechamento.
+- **O título diz de qual pregão é o fechamento** ("no fechamento de sexta-feira, 11/12/2026") — o e-mail pode chegar no dia seguinte, porque o GitHub atrasa a rotina.
+- **Sem e-mail num dia útil** pode ser carga adiada: o GitHub disparou a rotina com o pregão aberto (ela se recusa a gravar preço intradiário como fechamento), ou não havia pregão novo (feriado da NYSE). O aviso fica na execução, em Actions; a carga seguinte traz o fechamento.
 - Sem a faixa vermelha, não há nada a fazer.
 
 ### Fundamentos — rotina mensal, revisão à mão

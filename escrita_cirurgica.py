@@ -96,6 +96,36 @@ def serializa_bloco_canonico(
     return "{" + ", ".join(partes) + "}"
 
 
+RE_PREGAO_MERCADO = re.compile(r'("pregao_mercado":\s*")\d{4}-\d{2}-\d{2}(")')
+RE_LINHA_ATUALIZADO_EM = re.compile(r'^([ \t]*)"atualizado_em":\s*"\d{4}-\d{2}-\d{2}",?[ \t]*$', re.M)
+
+
+def atualiza_pregao_mercado(bruto: str, pregao: date) -> str:
+    """Grava `"pregao_mercado": "AAAA-MM-DD"` em `referencia`.
+
+    Arquivo anterior ao campo: ele nasce na linha seguinte a `atualizado_em`,
+    com a mesma indentacao (ou logo depois do valor, em JSON compacto). Sem
+    `atualizado_em` nao ha ancora confiavel, e inserir em lugar arbitrario e
+    pior que nao gravar: ValueError.
+    """
+    if RE_PREGAO_MERCADO.search(bruto):
+        return RE_PREGAO_MERCADO.sub(rf"\g<1>{pregao.isoformat()}\g<2>", bruto, count=1)
+    ancora = RE_LINHA_ATUALIZADO_EM.search(bruto)
+    if ancora is None:
+        # JSON compacto (uma linha, como o dos testes): insere logo depois do valor.
+        inline = RE_ATUALIZADO_EM.search(bruto)
+        if inline is None:
+            raise ValueError('"atualizado_em" nao encontrado: sem ancora para gravar "pregao_mercado"')
+        return bruto[: inline.end()] + f', "pregao_mercado": "{pregao.isoformat()}"' + bruto[inline.end():]
+    linha = ancora.group(0)
+    if linha.rstrip().endswith(","):
+        nova = f'{ancora.group(1)}"pregao_mercado": "{pregao.isoformat()}",'
+        return bruto[: ancora.end()] + "\n" + nova + bruto[ancora.end():]
+    # `atualizado_em` era a ultima chave do objeto: ganha a virgula.
+    nova = f'{ancora.group(1)}"pregao_mercado": "{pregao.isoformat()}"'
+    return bruto[: ancora.end()].rstrip() + ",\n" + nova + bruto[ancora.end():]
+
+
 def atualiza_campo_data(bruto: str, hoje: date) -> str:
     """Sincroniza `"atualizado_em": "AAAA-MM-DD"` com a data de hoje.
 
