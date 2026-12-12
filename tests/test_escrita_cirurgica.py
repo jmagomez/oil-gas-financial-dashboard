@@ -13,6 +13,8 @@ import json
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 RAIZ = Path(__file__).resolve().parents[1]
 
 import escrita_cirurgica as ec  # noqa: E402
@@ -127,3 +129,33 @@ def test_atualiza_campo_data_troca_so_a_data():
 def test_atualiza_campo_data_sem_o_campo_nao_muda_nada():
     bruto = '{"outro": 1}'
     assert ec.atualiza_campo_data(bruto, date(2026, 10, 18)) == bruto
+
+
+# ---------------------------------------------------------------------------
+# pregao_mercado
+# ---------------------------------------------------------------------------
+def test_pregao_mercado_nasce_depois_de_atualizado_em_com_a_mesma_indentacao():
+    bruto = '{\n  "referencia": {\n    "atualizado_em": "2026-12-12",\n    "versao_dados": "x"\n  }\n}'
+    novo = ec.atualiza_pregao_mercado(bruto, date(2026, 12, 11))
+    assert '    "atualizado_em": "2026-12-12",\n    "pregao_mercado": "2026-12-11",\n' in novo
+    assert json.loads(novo)["referencia"]["pregao_mercado"] == "2026-12-11"
+
+
+def test_pregao_mercado_quando_atualizado_em_e_a_ultima_chave():
+    bruto = '{\n  "referencia": {\n    "versao_dados": "x",\n    "atualizado_em": "2026-12-12"\n  }\n}'
+    novo = ec.atualiza_pregao_mercado(bruto, date(2026, 12, 11))
+    assert json.loads(novo)["referencia"] == {
+        "versao_dados": "x", "atualizado_em": "2026-12-12", "pregao_mercado": "2026-12-11"}
+
+
+def test_pregao_mercado_em_json_compacto_e_atualizacao_in_loco():
+    bruto = '{"referencia": {"atualizado_em": "2026-12-12"}}'
+    uma = ec.atualiza_pregao_mercado(bruto, date(2026, 12, 11))
+    duas = ec.atualiza_pregao_mercado(uma, date(2026, 12, 14))
+    assert json.loads(duas)["referencia"]["pregao_mercado"] == "2026-12-14"
+    assert duas.count("pregao_mercado") == 1
+
+
+def test_pregao_mercado_sem_ancora_nao_grava_em_lugar_arbitrario():
+    with pytest.raises(ValueError):
+        ec.atualiza_pregao_mercado('{"referencia": {}}', date(2026, 12, 11))

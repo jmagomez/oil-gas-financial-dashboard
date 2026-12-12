@@ -291,3 +291,15 @@ def test_rejeicao_continua_no_alerta_mesmo_havendo_descarte_conhecido(dados, rel
 
 def test_relatorio_antigo_sem_a_chave_descartes_continua_funcionando(dados):
     assert be.montar({"mudancas": [], "rejeicoes": [], "falhas": []}, dados)
+
+
+def test_titulo_diz_de_qual_pregao_e_o_fechamento(dados, relatorio):
+    """A carga de sabado, 12/12/2026, traz o fechamento de sexta: e isso que o
+    e-mail tem de dizer, nao a data em que a rotina rodou."""
+    h = be.montar(dict(relatorio, pregao="2026-12-11"), dados)
+    assert "no fechamento de <b>sexta-feira, 11/12/2026</b> em Nova York" in h
+
+
+def test_relatorio_sem_pregao_mantem_o_titulo_generico(dados, relatorio):
+    h = be.montar(relatorio, dados)
+    assert "após o fechamento de Nova York" in h and "sexta-feira" not in h

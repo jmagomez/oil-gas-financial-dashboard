@@ -87,6 +87,7 @@ export interface Referencia {
   notas: string[];
   versao_dados: string;
   atualizado_em: string;
+  pregao_mercado?: string | undefined;
   schema_historico?: string | undefined;
 }
 

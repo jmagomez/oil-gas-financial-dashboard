@@ -24,12 +24,14 @@ SNAPSHOT = RAIZ / "tests" / "fixtures" / "indicadores_snapshot.json"
 
 @pytest.fixture(autouse=True)
 def _mercado_fechado(monkeypatch):
-    """Fixa o relogio de `main` fora do pregao (sabado, 12/12/2026, 18h UTC).
+    """Fixa o relogio de `main` depois do fechamento de terca, 15/12/2026 (17h ET).
 
     Sem isto, o CI que rodasse entre 9h30 e 16h15 em Nova York veria `main`
-    adiar a carga e os testes de ponta a ponta falhariam conforme a hora.
+    adiar a carga e os testes de ponta a ponta falhariam conforme a hora. E o
+    pregao de 15/12 e posterior ao gravado no arquivo vivo (11/12): a carga
+    nao e barrada como "sem pregao novo".
     """
-    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 12, 18, 0, tzinfo=timezone.utc))
+    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 15, 22, 0, tzinfo=timezone.utc))
 
 
 @pytest.fixture()
@@ -817,3 +819,52 @@ def test_main_com_pregao_aberto_roda_se_pedido_explicitamente(dados, tmp_path, m
     monkeypatch.setattr(umd, "busca_cotacoes", lambda t: chamado.append(t) or {})
     umd.main(["--json", str(alvo), "--intradiario"])
     assert chamado
+
+
+# ---------------------------------------------------------------------------
+# Pregao a que o preco se refere (calendario da NYSE)
+# ---------------------------------------------------------------------------
+def _arquivo(dados, tmp_path, pregao_gravado=None):
+    if pregao_gravado:
+        dados["referencia"]["pregao_mercado"] = pregao_gravado
+    alvo = tmp_path / "d.json"
+    alvo.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+    return alvo
+
+
+def test_noite_de_feriado_nao_reenvia_o_fechamento_da_vespera(dados, tmp_path, monkeypatch):
+    """Thanksgiving: o cron dispara, o Yahoo devolveria o fechamento de quarta."""
+    alvo = _arquivo(dados, tmp_path, "2026-11-25")
+    antes = alvo.read_text(encoding="utf-8")
+    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 11, 26, 23, 0, tzinfo=timezone.utc))
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda _t: pytest.fail("consultou sem pregao novo"))
+    relatorio = tmp_path / "r.json"
+    assert umd.main(["--json", str(alvo), "--relatorio", str(relatorio)]) == 0
+    rel = json.loads(relatorio.read_text(encoding="utf-8"))
+    assert "sem pregao novo" in rel["adiado"] and rel["pregao"] == "2026-11-25"
+    assert alvo.read_text(encoding="utf-8") == antes
+
+
+def test_mesmo_pregao_pedido_explicitamente_consulta(dados, tmp_path, monkeypatch):
+    alvo = _arquivo(dados, tmp_path, "2026-12-15")
+    chamado = []
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda t: chamado.append(t) or {})
+    umd.main(["--json", str(alvo), "--mesmo-pregao"])
+    assert chamado
+
+
+def test_carga_grava_o_pregao_e_nao_a_data_da_execucao(dados, tmp_path, monkeypatch):
+    """Sabado, 12/12/2026: o preco e o de sexta, e e isso que o arquivo tem de dizer."""
+    alvo = _arquivo(dados, tmp_path, "2026-12-10")
+    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 12, 11, 43, tzinfo=timezone.utc))
+    xom = next(e for e in dados["empresas"] if e["ticker"] == "XOM")
+    cot = {"XOM": dict(xom["mercado"], preco_acao=round(xom["mercado"]["preco_acao"] * 1.01, 2),
+                       var_dia_pct=1.0)}
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda _t: copy.deepcopy(cot))
+    relatorio = tmp_path / "r.json"
+    assert umd.main(["--json", str(alvo), "--relatorio", str(relatorio)]) == 0
+
+    gravado = json.loads(alvo.read_text(encoding="utf-8"))
+    assert gravado["referencia"]["pregao_mercado"] == "2026-12-11"
+    assert json.loads(relatorio.read_text(encoding="utf-8"))["pregao"] == "2026-12-11"
+    assert any("snapshot' de mercado em 11/12/2026" in n for n in gravado["referencia"]["notas"])
