@@ -683,6 +683,23 @@ def valida_divida_liquida(empresas) -> list[str]:
     return avisos
 
 
+# Regua do cruzamento yield de mercado x yield de caixa. A MESMA de
+# update_market_data.RAZAO_MAX_CRUZAMENTO (o teste
+# test_regua_do_cruzamento_e_a_mesma_do_validate_do_dashboard trava a igualdade).
+RAZAO_MAX_YIELD_MERCADO_CAIXA = 1.35
+
+
+def num_br(v, casas=2):
+    """1234.5 -> '1.234,50'. As mensagens de validate() vao para o e-mail em pt-BR;
+    '0.68%' e '1,287' (milhar americano) num texto em portugues leem como outro numero."""
+    s = f"{v:,.{casas}f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def rotulo_periodo(e, period_key):
+    return rotulo_ano(e) if period_key == "anual" else e["q_recente"].get("trimestre", period_key)
+
+
 def validate(data):
     """Checagens básicas de sanidade antes de publicar."""
     problems = []
@@ -696,10 +713,15 @@ def validate(data):
         mercado = e["mercado"].get("dividend_yield_pct")
         if caixa and mercado:
             razao = caixa / mercado
-            if razao > 1.35 or razao < 1 / 1.35:
+            if razao > RAZAO_MAX_YIELD_MERCADO_CAIXA or razao < 1 / RAZAO_MAX_YIELD_MERCADO_CAIXA:
+                # Desde 12/2026 a rotina de mercado ESVAZIA o campo quando a
+                # fonte nao passa no cruzamento; este aviso so aparece se um
+                # yield descasado entrar por outro caminho (edicao manual,
+                # janela de caixa que surgiu depois da gravacao).
                 problems.append(
-                    f"{e['ticker']}: dividend yield de mercado {mercado:.2f}% vs {caixa:.2f}% do caixa pago "
-                    f"em 12 meses (razão {razao:.2f}x) — suspeita de razão de ADR na fonte de mercado"
+                    f"{e['ticker']}: dividend yield de mercado de {num_br(mercado)}% contra "
+                    f"{num_br(caixa)}% do caixa pago em 12 meses (razão {num_br(razao)}×) — "
+                    "suspeita de razão de ADR na fonte de mercado"
                 )
     af = anos_fiscais(data["empresas"])
     if not af["uniforme"]:
@@ -732,12 +754,16 @@ def validate(data):
             calc = p.get("margem_liquida_pct")
             if p["receita"] and fonte is not None and calc is not None and abs(fonte - calc) > 0.15:
                 implicito = fonte / 100.0 * p["receita"]
+                # Texto para o LEITOR do e-mail, nao para quem depura: diz qual
+                # margem a tela mostra, por que, e quanto a outra base difere.
+                # A diferenca e aproximada (sai da margem da fonte arredondada).
                 problems.append(
-                    f"{e['ticker']} {period_key}: margem da fonte ({fonte:.2f}%) implica lucro de "
-                    f"{implicito:,.0f} contra {p['lucro_liquido']:,.0f} atribuivel aos acionistas "
-                    f"(diferenca de ~{implicito - p['lucro_liquido']:,.0f}, compativel com "
-                    f"nao-controladores; o implicito e aproximado por vir da margem arredondada). "
-                    f"Exibindo a margem recalculada, {calc:.2f}%"
+                    f"{e['ticker']}, {rotulo_periodo(e, period_key)}: a margem líquida exibida "
+                    f"({num_br(calc)}%) é a do lucro atribuível ao acionista "
+                    f"(US$ {num_br(p['lucro_liquido'], 0)} mi). A da fonte ({num_br(fonte)}%) usa o "
+                    f"lucro consolidado; a diferença, de cerca de US$ "
+                    f"{num_br(implicito - p['lucro_liquido'], 0)} mi, é compatível com a parcela "
+                    "dos não controladores."
                 )
             if p["ebitda"] and p["receita"] and p["ebitda"] > p["receita"] * 1.5:
                 problems.append(f"{e['ticker']} {period_key}: EBITDA muito acima da receita (checar unidade/escala)")

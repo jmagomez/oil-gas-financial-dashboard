@@ -24,8 +24,9 @@ Principios de projeto
 4. Nenhuma fonte de mercado se valida sozinha. O dividend yield do Yahoo e
    CRUZADO com uma estimativa independente que ja vive no JSON: dividendos
    pagos em 12 meses (DFC) / market cap. Quando os dois divergem alem da
-   regua, vale o de caixa -- imune a razao de ADS e a moeda -- e a troca e
-   reportada como SUBSTITUICAO, nao como rejeicao. Ver `arbitra_yield`.
+   regua, o da fonte e DESCARTADO e o campo fica vazio (null) -- o caixa nao
+   e copiado para la, porque o campo deixaria de ter uma definicao so. O
+   descarte e reportado em `descartes`, nao em `rejeicoes`. Ver `arbitra_yield`.
 
 Uso:
     python3 update_market_data.py                 # atualiza o JSON
@@ -102,11 +103,11 @@ class Relatorio:
     mudancas: list[dict[str, Any]] = field(default_factory=list)
     rejeicoes: list[dict[str, Any]] = field(default_factory=list)
     falhas: list[dict[str, Any]] = field(default_factory=list)
-    substituicoes: list[dict[str, Any]] = field(default_factory=list)
+    descartes: list[dict[str, Any]] = field(default_factory=list)
     tickers_ok: list[str] = field(default_factory=list)
 
-    def mudou(self, ticker: str, campo: str, antes: float, depois: float) -> None:
-        var = ((depois - antes) / abs(antes) * 100) if antes else None
+    def mudou(self, ticker: str, campo: str, antes: float | None, depois: float | None) -> None:
+        var = ((depois - antes) / abs(antes) * 100) if (antes and depois is not None) else None
         self.mudancas.append(
             {"ticker": ticker, "campo": campo, "antes": antes, "depois": depois, "var_pct": var}
         )
@@ -119,21 +120,31 @@ class Relatorio:
     def falhou(self, ticker: str, motivo: str) -> None:
         self.falhas.append({"ticker": ticker, "motivo": motivo})
 
-    def substituiu(self, ticker: str, campo: str, decisao: DecisaoYield, usado: float) -> None:
-        """Valor da fonte trocado por estimativa independente. NAO e incidente.
+    def descartou(
+        self, ticker: str, campo: str, decisao: DecisaoYield, caixa: float | None, novo: bool
+    ) -> None:
+        """Valor da fonte que nao passou no cruzamento; o campo fica vazio.
 
-        Fica separado de `rejeicoes` de proposito: rejeicao exige acao (a fonte
-        mudou ou caiu) e dispara o alerta do e-mail; substituicao e a rotina
-        funcionando como projetada, e vai para o rodape de ressalvas.
+        `novo` separa os dois casos que o e-mail trata diferente, sem tabela de
+        razao de ADS por ticker -- o criterio e o proprio dado:
+
+        * novo=True: ontem o campo tinha numero e hoje a fonte deixou de ser
+          critica (ou nao ha como cruzar e nao ha anterior). A fonte MUDOU, ou a
+          janela de caixa quebrou: vai para "Exige atencao".
+        * novo=False: o campo ja estava vazio por descarte anterior. E a
+          caracteristica estavel (o descasamento de ADS do Yahoo para BP, Shell
+          e Petrobras): vai para as ressalvas, numa linha so e sem os numeros
+          do dia -- numero que muda todo dia num bloco de "caracteristicas
+          estaveis" e contradicao, e o leitor aprende a nao ler.
         """
-        self.substituicoes.append(
+        self.descartes.append(
             {
                 "ticker": ticker,
                 "campo": campo,
                 "valor_fonte": decisao.valor_fonte,
-                "valor_usado": usado,
-                "origem": decisao.origem,
+                "valor_caixa": None if caixa is None else round(caixa, 2),
                 "razao": None if decisao.razao is None else round(decisao.razao, 2),
+                "novo": novo,
                 "motivo": decisao.motivo,
             }
         )
@@ -151,12 +162,12 @@ class Relatorio:
             linhas.append(f"{len(self.rejeicoes)} valor(es) rejeitado(s) (mantido o anterior):")
             for r in self.rejeicoes:
                 linhas.append(f"  {r['ticker']:<5} {r['campo']:<20} {r['valor']!r}: {r['motivo']}")
-        if self.substituicoes:
-            linhas.append(f"{len(self.substituicoes)} valor(es) substituido(s) por fonte independente:")
-            for s_ in self.substituicoes:
+        if self.descartes:
+            linhas.append(f"{len(self.descartes)} valor(es) da fonte descartado(s) (campo vazio):")
+            for d_ in self.descartes:
                 linhas.append(
-                    f"  {s_['ticker']:<5} {s_['campo']:<20} fonte {s_['valor_fonte']!r} -> "
-                    f"{s_['valor_usado']} ({s_['origem']}): {s_['motivo']}"
+                    f"  {d_['ticker']:<5} {d_['campo']:<20} fonte {d_['valor_fonte']!r}, caixa "
+                    f"{d_['valor_caixa']!r} ({'NOVO' if d_['novo'] else 'ja conhecido'}): {d_['motivo']}"
                 )
         if self.falhas:
             linhas.append(f"{len(self.falhas)} ticker(s) sem dado:")
@@ -171,7 +182,7 @@ class Relatorio:
             "mudancas": self.mudancas,
             "rejeicoes": self.rejeicoes,
             "falhas": self.falhas,
-            "substituicoes": self.substituicoes,
+            "descartes": self.descartes,
         }
 
 
@@ -304,7 +315,18 @@ def normaliza_yield(info: dict[str, Any], preco: float | None) -> float | None:
 RAZAO_MAX_CRUZAMENTO = 1.35
 
 ORIGEM_FONTE = "fonte"
-ORIGEM_CAIXA = "caixa_12m"
+# Valor da fonte que nao passou no cruzamento: o campo fica VAZIO (null).
+#
+# Ate 12/12/2026 a rotina gravava ali o proprio yield de caixa ("ORIGEM_CAIXA").
+# Tres problemas com isso: (1) a coluna "Dividend yield (mercado)" passava a
+# misturar duas definicoes -- declarado para XOM/CVX/EQNR/TTE, caixa pago para
+# BP/SHEL/PBR -- sob o mesmo rotulo; (2) um numero DERIVADO ficava gravado no
+# JSON curado, copia exata de `derivados.dividend_yield_caixa_pct`, que o build
+# ja calcula; (3) o detector de ADR do `build_dashboard.validate` ficou cego,
+# porque passou a comparar o caixa com ele mesmo. Vazio diz a verdade: a fonte
+# de mercado nao tem um yield critico para essas empresas. Quem precisa de um
+# yield (cartao, e-mail, grafico, radar) ja le o de caixa primeiro.
+ORIGEM_DESCARTADO = "descartado"
 
 
 @dataclass(frozen=True)
@@ -312,7 +334,7 @@ class DecisaoYield:
     """O que fazer com o dividend yield que o Yahoo devolveu."""
 
     valor: float | None
-    origem: str  # ORIGEM_FONTE | ORIGEM_CAIXA
+    origem: str  # ORIGEM_FONTE | ORIGEM_DESCARTADO
     cruzado: bool  # houve estimativa independente para comparar?
     razao: float | None = None  # caixa / fonte, quando ambos existem
     valor_fonte: float | None = None
@@ -350,35 +372,33 @@ def arbitra_yield(bruto: float | None, caixa: float | None) -> DecisaoYield:
 
     - Sem caixa: nao ha com o que cruzar. Devolve o da fonte, `cruzado=False`
       -- e quem chama mantem as defesas antigas (faixa + limite de variacao).
-    - Fonte ausente: usa o de caixa. Melhor um numero derivado e rotulado do
-      que manter para sempre um valor de meses atras.
+    - Fonte ausente: nada a gravar; o valor anterior fica (caminho antigo).
     - Dentro da regua: o do Yahoo vale. Ele mede o dividendo DECLARADO (e o
       mais proximo do que o investidor ve), o de caixa mede o PAGO.
-    - Fora da regua: vale o de caixa, e a razao fica registrada. Razao perto de
-      2 ou de 6 e a razao do ADS; fora disso, suspeite de moeda (Petrobras).
+    - Fora da regua: o da fonte e DESCARTADO e o campo fica vazio; a razao fica
+      registrada. Razao perto de 2 ou de 6 e a razao do ADS; fora disso,
+      suspeite de moeda (Petrobras). O yield de caixa NAO e gravado no lugar --
+      ver ORIGEM_DESCARTADO.
     """
     if caixa is None:
         return DecisaoYield(bruto, ORIGEM_FONTE, cruzado=False)
     if bruto is None:
-        return DecisaoYield(
-            caixa, ORIGEM_CAIXA, cruzado=True,
-            motivo="fonte sem dividend yield; usado dividendos pagos em 12 meses / market cap",
-        )
+        return DecisaoYield(None, ORIGEM_FONTE, cruzado=True, motivo="fonte sem dividend yield")
     if bruto > 0:
         razao = caixa / bruto
         if 1 / RAZAO_MAX_CRUZAMENTO <= razao <= RAZAO_MAX_CRUZAMENTO:
             return DecisaoYield(bruto, ORIGEM_FONTE, cruzado=True, razao=razao)
         return DecisaoYield(
-            caixa, ORIGEM_CAIXA, cruzado=True, razao=razao, valor_fonte=bruto,
+            None, ORIGEM_DESCARTADO, cruzado=True, razao=razao, valor_fonte=bruto,
             motivo=(
                 f"yield da fonte {bruto:.2f}% diverge do de caixa em 12 meses {caixa:.2f}% "
                 f"(razao {razao:.2f}x, limite {RAZAO_MAX_CRUZAMENTO}x) -- tipico de razao de ADS "
                 "ou de moeda diferente entre dividendo e preco"
             ),
         )
-    # Fonte diz zero e o caixa diz que houve pagamento: o caixa e a evidencia.
+    # Fonte diz zero e o caixa diz que houve pagamento: o zero nao e critico.
     return DecisaoYield(
-        caixa, ORIGEM_CAIXA, cruzado=True, valor_fonte=bruto,
+        None, ORIGEM_DESCARTADO, cruzado=True, valor_fonte=bruto,
         motivo=f"fonte informa yield {bruto:.2f}% mas houve dividendo pago nos ultimos 12 meses",
     )
 
@@ -476,6 +496,30 @@ def aplica_cotacoes(
                 # usa o valor de hoje, ja validado.
                 caixa = yield_de_caixa_pct(empresa, atual.get("market_cap"))
                 decisao = arbitra_yield(bruto, caixa)
+                if decisao.origem == ORIGEM_DESCARTADO:
+                    rel.descartou(ticker, campo, decisao, caixa, novo=anterior is not None)
+                    if anterior is not None:
+                        rel.mudou(ticker, campo, anterior, None)
+                        atual[campo] = None
+                    houve_campo_valido = True
+                    continue
+                if not decisao.cruzado and anterior is None and bruto is not None:
+                    # Sem caixa para cruzar E sem anterior: o limite de variacao
+                    # nao tem com o que comparar. E exatamente o estado de BP,
+                    # Shell e Petrobras (campo vazio por descarte) se a janela de
+                    # caixa quebrar -- gravar aqui seria aceitar 0,77% na BP sem
+                    # nenhuma conferencia. Fica vazio, e o e-mail pede acao.
+                    rel.descartou(
+                        ticker, campo,
+                        DecisaoYield(
+                            None, ORIGEM_DESCARTADO, cruzado=False, valor_fonte=bruto,
+                            motivo=("sem dividendos pagos em 12 meses para cruzar e sem valor "
+                                    "anterior: nao ha como conferir o da fonte"),
+                        ),
+                        None, novo=True,
+                    )
+                    houve_campo_valido = True
+                    continue
                 bruto = decisao.valor
             ok, motivo = valida(
                 campo, bruto, anterior, forcar=forcar, cruzado=bool(decisao and decisao.cruzado)
@@ -486,8 +530,6 @@ def aplica_cotacoes(
                 continue
             houve_campo_valido = True
             novo = arredonda(campo, float(bruto))
-            if decisao is not None and decisao.origem == ORIGEM_CAIXA:
-                rel.substituiu(ticker, campo, decisao, novo)
             if novo != anterior:
                 rel.mudou(ticker, campo, anterior, novo)
                 atual[campo] = novo
@@ -503,13 +545,15 @@ def aplica_cotacoes(
 # ---------------------------------------------------------------------------
 # Escrita cirurgica no JSON (preserva a formatacao curada a mao)
 # ---------------------------------------------------------------------------
-def _formata_numero(campo: str, valor: float | int) -> str:
+def _formata_numero(campo: str, valor: float | int | None) -> str:
     """Reproduz o estilo do arquivo: market cap inteiro, o resto com 2 casas fixas.
 
     O JSON curado escreve "ev_ebitda": 6.00 e "preco_acao": 42.00 -- com o zero
     a direita. repr() devolveria 6.0 e 42.0 e sujaria o diff de linhas que nao
     mudaram de valor.
     """
+    if valor is None:
+        return "null"  # yield descartado: ver ORIGEM_DESCARTADO
     if campo == "market_cap":
         return str(int(round(float(valor))))
     return f"{float(valor):.{DECIMAIS.get(campo, 2)}f}"

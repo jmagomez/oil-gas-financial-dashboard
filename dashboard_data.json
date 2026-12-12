@@ -24,7 +24,7 @@
    "EV inclui a participação de não controladores (saldo do fim do período; no ano fiscal, o do 4T): o EBITDA é consolidado a 100%, então o numerador também precisa ser. Na BP são US$ 17,4 bi em 30/09/2026 (release do 3T26), ~16% do market cap. Enquanto a coleta não traz o saldo de uma empresa, o payload marca derivados.ev_inclui_nao_controladores = false e a seção de valuation lista quem está sem.",
    "BP — recompras da DFC do release do 3T26 (Net issue (repurchase) of shares): 750 no 3T25, 562 no 1T26 e zero no 2T26 e no 3T26; a BP passou a destinar o caixa excedente a reduzir a dívida. O Yahoo omite a linha quando ela é zero e não trazia o 3T25, o que deixava a BP sem shareholder yield e rebaixava o radar inteiro para a base de dividendos.",
    "Preço realizado de líquidos (US$/bbl), 3T26, do release de cada empresa — e as definições NÃO são iguais, o que está em proveniencia.preco_realizado de cada uma: BP, Chevron, Equinor e TotalEnergies publicam líquidos (petróleo + NGL); a Shell só por segmento (usamos o Upstream); a ExxonMobil só petróleo, sem NGL (média EUA/fora ponderada pela produção); a Petrobras não publica (o E&P vende ao refino em paridade com o Brent) e fica nula. Captura = realizado ÷ Brent médio do mesmo trimestre. Leia a captura dentro de cada empresa ao longo do tempo, não como ranking entre elas: NGL a ~40% do Brent derruba a média de quem o inclui. O campo não é carregado para o trimestre seguinte: ao sair um balanço novo ele fica vazio até a curadoria.",
-   "Correção (12/2026) — dividend yield de BP, Shell e Petrobras. Substitui a nota anterior sobre o yield da Petrobras (5,34% 'confirmado'), que descrevia um valor preso na rotina desde 20/07/2026, não uma confirmação. O Yahoo calcula o yield dividindo o dividendo da ação ordinária, na moeda local, pelo preço do ADS: BP (ADS = 6 ordinárias) vinha ~0,77% em vez de ~4,5%; Shell (ADS = 2) ~1,6% em vez de ~3,1%; Petrobras (ADS = 2, dividendo em BRL) ~23% em vez de ~6%. A rotina de mercado agora cruza o yield da fonte com os dividendos pagos em 12 meses ÷ market cap e, quando divergem em mais de 35%, grava o de caixa. Para essas três empresas o yield de mercado coincide, portanto, com o de caixa. Petrobras: ~6% pelo pago em 12 meses, ~9% pelo declarado — duas definições legítimas; o dashboard usa o pago, como nas demais."
+   "Correção (12/2026) — dividend yield de BP, Shell e Petrobras. Substitui a nota anterior sobre o yield da Petrobras (5,34% 'confirmado'), que descrevia um valor preso na rotina desde 20/07/2026, não uma confirmação. O Yahoo calcula o yield dividindo o dividendo da ação ordinária, na moeda local, pelo preço do ADS: BP (ADS = 6 ordinárias) vinha ~0,77% em vez de ~4,5%; Shell (ADS = 2) ~1,6% em vez de ~3,1%; Petrobras (ADS = 2, dividendo em BRL) ~23% em vez de ~6%. A rotina de mercado cruza o yield da fonte com os dividendos pagos em 12 meses ÷ market cap e, quando divergem em mais de 35%, descarta o da fonte e deixa o campo de mercado VAZIO para essas três empresas (até 12/12/2026 gravava ali o de caixa, o que misturava duas definições na mesma coluna). O yield de caixa, que existe para as sete, é o usado nos cartões, no e-mail, no gráfico de yields e no radar. Petrobras: ~6% pelo pago em 12 meses, ~9% pelo declarado — duas definições legítimas; o dashboard usa o pago, como nas demais."
   ],
   "versao_dados": "1.2",
   "atualizado_em": "2026-12-12",
@@ -657,7 +657,7 @@
      "ev_ebitda_x": 5.8,
      "ev_por_boed_usd": 109567.0,
      "fcf_yield_pct": 9.2,
-     "dividendos_estimados": 8497.0,
+     "dividendos_estimados": 0.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
      "captura_brent_pct": null,
@@ -666,7 +666,7 @@
      "shareholder_yield_pct": null,
      "distribuicao_fco_pct": null,
      "recompras_12m": null,
-     "cobertura_dividendo_x": 2.81
+     "cobertura_dividendo_x": null
     },
     "margem_liquida_fonte_pct": 6.79
    },
@@ -730,7 +730,7 @@
    "mercado": {
     "market_cap": 259848,
     "pe": 8.03,
-    "dividend_yield_pct": 3.27,
+    "dividend_yield_pct": null,
     "preco_acao": 92.55
    },
    "historico": [
@@ -947,7 +947,7 @@
      "ev_ebitda_x": 5.82,
      "ev_por_boed_usd": 71158.0,
      "fcf_yield_pct": 10.47,
-     "dividendos_estimados": 5198.0,
+     "dividendos_estimados": 0.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
      "captura_brent_pct": null,
@@ -956,7 +956,7 @@
      "shareholder_yield_pct": null,
      "distribuicao_fco_pct": null,
      "recompras_12m": null,
-     "cobertura_dividendo_x": 2.17
+     "cobertura_dividendo_x": null
     },
     "margem_liquida_fonte_pct": 0.68
    },
@@ -1020,7 +1020,7 @@
    "mercado": {
     "market_cap": 107613,
     "pe": 20.38,
-    "dividend_yield_pct": 4.83,
+    "dividend_yield_pct": null,
     "preco_acao": 41.78
    },
    "historico": [
@@ -1827,7 +1827,7 @@
      "ev_ebitda_x": 4.32,
      "ev_por_boed_usd": 53912.0,
      "fcf_yield_pct": 16.38,
-     "dividendos_estimados": 6799.0,
+     "dividendos_estimados": 0.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
      "captura_brent_pct": null,
@@ -1836,7 +1836,7 @@
      "shareholder_yield_pct": null,
      "distribuicao_fco_pct": null,
      "recompras_12m": null,
-     "cobertura_dividendo_x": 2.42
+     "cobertura_dividendo_x": null
     },
     "margem_liquida_fonte_pct": 22.13
    },
@@ -1900,7 +1900,7 @@
    "mercado": {
     "market_cap": 100274,
     "pe": 3.72,
-    "dividend_yield_pct": 6.78,
+    "dividend_yield_pct": null,
     "preco_acao": 15.56
    },
    "historico": [
