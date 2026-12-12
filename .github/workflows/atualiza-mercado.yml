@@ -52,14 +52,16 @@ jobs:
       # job, so dentro dos steps -- por isso nao da para extrai-lo para uma
       # variavel la em cima.
       # Com o pregao de Nova York aberto (o cron atrasa horas: ver
-      # `pregao_aberto`), a rotina nao consulta nem grava e marca o relatorio
-      # como `adiado`. Ai nao ha e-mail: o quadro seria o de ontem, com o
-      # titulo de fechamento de hoje.
+      # `calendario_nyse.pregao_aberto`), ou sem pregao novo desde a ultima
+      # carga (feriado, cron repetido), a rotina nao consulta nem grava e marca
+      # o relatorio como `adiado`. Ai nao ha e-mail: seria o quadro de ontem.
+      # Disparo manual passa `--mesmo-pregao`: quem roda na mao quer a carga.
       - name: Atualiza cotacao, market cap, P/E, dividend yield e EV/EBITDA
         id: mercado
         run: |
           python3 update_market_data.py --relatorio "$RUNNER_TEMP/relatorio-mercado.json" \
-            ${{ inputs.dry_run && '--dry-run' || '' }}
+            ${{ inputs.dry_run && '--dry-run' || '' }} \
+            ${{ github.event_name == 'workflow_dispatch' && '--mesmo-pregao' || '' }}
           python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print('adiado=' + ('true' if r.get('adiado') else 'false'))" \
             "$RUNNER_TEMP/relatorio-mercado.json" >> "$GITHUB_OUTPUT"
 
@@ -98,7 +100,16 @@ jobs:
           print("\n".join(linhas))
           PY
             echo "FIM"
-            echo "data=$(date -u +%d/%m/%Y)"
+            # A data do commit e a do PREGAO (ver `calendario_nyse`), nao a da
+            # execucao: a carga de sabado traz o fechamento de sexta.
+            python3 - "$RUNNER_TEMP/relatorio-mercado.json" <<'PY'
+          import json, sys
+          from datetime import date, datetime, timezone
+
+          p = json.load(open(sys.argv[1], encoding="utf-8")).get("pregao")
+          d = date.fromisoformat(p) if p else datetime.now(timezone.utc).date()
+          print("data=" + ("fechamento de " if p else "") + d.strftime("%d/%m/%Y"))
+          PY
           } >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/publica-artefatos
