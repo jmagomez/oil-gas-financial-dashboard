@@ -4,16 +4,23 @@ name: Atualiza dados de mercado
 # Os fundamentos (receita, EBITDA, capex, divida, producao) continuam curados a
 # mao a cada balanco -- esta rotina nao encosta neles.
 #
-# 22:00 UTC e depois do fechamento de Nova York o ano inteiro (o pregao fecha
+# 22:37 UTC e depois do fechamento de Nova York o ano inteiro (o pregao fecha
 # 21:00 UTC no horario de inverno e 20:00 UTC no de verao).
 #
 # Observacao sobre agendamento no GitHub: cron de Actions pode atrasar em
 # horario de pico e e suspenso automaticamente apos 60 dias sem atividade no
 # repositorio. Se o dashboard parar de atualizar, e o primeiro lugar para olhar.
+#
+# O atraso aqui nao e de minutos: de 21/11 a 12/12/2026 as cargas agendadas
+# gravaram entre 02:58 e 13:23 UTC do dia seguinte. Dois cuidados:
+# - minuto 37, e nao a hora cheia, que e o pico de fila do GitHub (a mesma
+#   razao do `17 8` do sincronizar-convencoes). Mitiga, nao garante;
+# - a rotina se recusa a gravar com o pregao aberto (`pregao_aberto`): atraso
+#   que caia dentro do pregao seguinte gravaria preco intradiario.
 
 on:
   schedule:
-    - cron: "0 22 * * 1-5"
+    - cron: "37 22 * * 1-5"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -44,10 +51,17 @@ jobs:
       # contexto ${{ runner.temp }}: o contexto `runner` nao existe no env de
       # job, so dentro dos steps -- por isso nao da para extrai-lo para uma
       # variavel la em cima.
+      # Com o pregao de Nova York aberto (o cron atrasa horas: ver
+      # `pregao_aberto`), a rotina nao consulta nem grava e marca o relatorio
+      # como `adiado`. Ai nao ha e-mail: o quadro seria o de ontem, com o
+      # titulo de fechamento de hoje.
       - name: Atualiza cotacao, market cap, P/E, dividend yield e EV/EBITDA
+        id: mercado
         run: |
           python3 update_market_data.py --relatorio "$RUNNER_TEMP/relatorio-mercado.json" \
             ${{ inputs.dry_run && '--dry-run' || '' }}
+          python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print('adiado=' + ('true' if r.get('adiado') else 'false'))" \
+            "$RUNNER_TEMP/relatorio-mercado.json" >> "$GITHUB_OUTPUT"
 
       # Brent mensal da EIA, para o contexto de preco de cada periodo. Nao
       # bloqueia: sem a EIA no ar, o dashboard sai com o Brent ja versionado e
@@ -98,19 +112,28 @@ jobs:
           corpo: ${{ steps.resumo.outputs.texto }}
 
       - name: Gera o corpo do e-mail
+        if: ${{ steps.mercado.outputs.adiado != 'true' }}
         run: python3 build_email.py --relatorio "$RUNNER_TEMP/relatorio-mercado.json" --pages-url "$PAGES_URL"
 
       - name: Envia o e-mail
-        if: ${{ !inputs.dry_run && env.MAIL_USERNAME != '' }}
+        if: ${{ !inputs.dry_run && env.MAIL_USERNAME != '' && steps.mercado.outputs.adiado != 'true' }}
         # Fixado por SHA de COMMIT, nao por tag. Esta action e de terceiro e
         # recebe MAIL_PASSWORD_OILANDGAS: uma tag e mutavel, e mover `v6`
         # para codigo que exfiltra a senha de SMTP nao exigiria nenhuma
         # mudanca aqui. O SHA e imutavel. A tag fica no comentario para
         # leitura humana e para o Dependabot continuar propondo bumps.
         #
-        # Atencao ao atualizar: `v6` e tag ANOTADA. O SHA que serve aqui e o
-        # do commit (refs/tags/v6^{}), nao o do objeto-tag.
-        uses: dawidd6/action-send-mail@6d98ae34d733f9a723a9e04e94f2f24ba05e1402 # v6
+        # Atencao ao atualizar: use o SHA do COMMIT da tag (refs/tags/vN^{}),
+        # nao o do objeto-tag anotado.
+        #
+        # v6 -> v24 em 12/12/2026: a v6 roda em Node 20, que o runner ja forca
+        # para Node 24 com aviso em toda execucao; a v24 declara `node24`.
+        # Mudancas no caminho entre as duas que tocam esta configuracao:
+        # v20 troca HTTP_PROXY por SMTP_PROXY (nao usamos proxy); v21/v23
+        # mexem em STARTTLS e na porta padrao do smtp+starttls (usamos 465 com
+        # `secure: true`, TLS implicito, explicito aqui). `from` passou a levar
+        # o endereco: so o nome dependia de o Gmail reescrever o remetente.
+        uses: dawidd6/action-send-mail@27bf7a883db6de205849f760badd38a1a3ce0dd0 # v24
         with:
           server_address: smtp.gmail.com
           server_port: 465
@@ -119,7 +142,7 @@ jobs:
           password: ${{ secrets.MAIL_PASSWORD_OILANDGAS }}
           subject: "Oleo & Gas — dados de mercado"
           to: jmagomez@gmail.com
-          from: "Dashboard Oleo & Gas"
+          from: "Dashboard Oleo & Gas <${{ secrets.MAIL_USERNAME }}>"
           html_body: file://email_body.html
 
       - name: Guarda o relatorio da execucao
