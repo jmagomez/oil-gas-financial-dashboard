@@ -98,13 +98,15 @@ def bloco_alertas(relatorio):
         )
     for f in relatorio.get("falhas", []):
         linhas.append(f"<b>{html.escape(f['ticker'])}</b>: {html.escape(f['motivo'])}")
+    linhas += [texto_descarte_novo(d) for d in relatorio.get("descartes", []) if d.get("novo")]
     if not linhas:
         return ""
     return (
         "<div style='background:#fdecea;border:1px solid #f5c6cb;color:#8a1c1c;"
         "padding:10px 12px;border-radius:6px;margin:0 0 16px;font-size:13px;line-height:1.6'>"
-        f"<b>Exige atenção: {len(linhas)} valor(es) não aceito(s) nesta execução.</b><br>"
-        "O valor anterior foi mantido — nada suspeito é gravado por cima de um número bom.<br><br>"
+        f"<b>Exige atenção: {len(linhas)} ocorrência(s) nesta execução.</b><br>"
+        "Nada suspeito é gravado por cima de um número bom: valor recusado mantém o anterior, "
+        "valor descartado deixa o campo vazio.<br><br>"
         + "<br>".join(linhas)
         + "</div>"
     )
@@ -180,22 +182,56 @@ def bloco_tabela(data, variacoes):
     )
 
 
-def texto_substituicao(s):
-    """Uma substituicao de fonte (ver update_market_data.arbitra_yield), em prosa."""
-    fonte = "sem valor" if s.get("valor_fonte") is None else f"{num(s['valor_fonte'])}%"
-    razao = f", razão {num(s['razao'])}x" if s.get("razao") is not None else ""
-    causa = (
-        " O Yahoo cruza o dividendo da ação ordinária (e da moeda local) com o preço do ADS."
-        if s.get("valor_fonte") is not None
-        else ""
-    )
+def _nome_campo(campo):
+    return {"dividend_yield_pct": "dividend yield"}.get(campo, campo)
+
+
+def texto_descarte_novo(d):
+    """Um descarte NOVO (ver update_market_data.Relatorio.descartou), para o alerta.
+
+    Novo = ontem havia numero e hoje a fonte deixou de ser critica, ou nao ha
+    caixa para cruzar. Aqui os numeros do dia importam: sao a evidencia.
+    """
+    alvo = f"<b>{html.escape(d['ticker'])} · {_nome_campo(d['campo'])}</b>"
+    fonte = "sem valor" if d.get("valor_fonte") is None else f"{num(d['valor_fonte'])}%"
+    if d.get("valor_caixa") is None:
+        return (
+            f"{alvo}: a fonte informou {fonte}, mas não há dividendos pagos em 12 meses para "
+            "conferir e o campo estava vazio. Não gravado. Complete <code>dividendos_pagos</code> "
+            "da janela de 4 trimestres — não rode <code>--forcar</code>."
+        )
+    razao = f" (razão {num(d['razao'])}×)" if d.get("razao") is not None else ""
     return (
-        f"{s['ticker']} · {s['campo']}: a fonte de mercado informou {fonte}; "
-        f"usado {num(s['valor_usado'])}% (dividendos pagos em 12 meses ÷ market cap{razao}).{causa}"
+        f"{alvo}: a fonte passou a informar {fonte}, contra {num(d['valor_caixa'])}% do caixa "
+        f"pago em 12 meses{razao}. Valor descartado e campo esvaziado; o quadro usa o yield de "
+        "caixa. Razão perto de 2× ou 6× é razão de ADS; outra razão pede investigação."
     )
 
 
-def bloco_observacoes(problemas, substituicoes=()):
+def texto_descartes_conhecidos(descartes, data):
+    """UMA linha para o descarte estavel -- sem os numeros do dia.
+
+    Ate 12/12/2026 eram tres linhas (BP, Shell, Petrobras), cada uma com o valor
+    da fonte, o de caixa e a razao do dia, num bloco que promete
+    "caracteristicas estaveis". Numero que muda todo dia ali e contradicao: o
+    leitor ve tres linhas diferentes a cada manha e aprende a nao ler o bloco.
+    Os numeros estao no relatorio do workflow e no dashboard.
+    """
+    tickers = sorted({d["ticker"] for d in descartes})
+    if not tickers:
+        return None
+    nomes = {e["ticker"]: e.get("nome", e["ticker"]) for e in data.get("empresas", [])}
+    lista = [nomes.get(t, t) for t in tickers]
+    quem = lista[0] if len(lista) == 1 else ", ".join(lista[:-1]) + " e " + lista[-1]
+    return (
+        f"Dividend yield de mercado vazio para {quem}: o valor do Yahoo diverge do caixa pago "
+        f"em 12 meses além de {num((bd.RAZAO_MAX_YIELD_MERCADO_CAIXA - 1) * 100, 0)}% (padrão compatível "
+        "com o dividendo da ação local, na moeda local, dividido pelo preço do ADS em dólar). O quadro e o dashboard usam o "
+        "yield de caixa (dividendos pagos em 12 meses ÷ market cap) para todas as empresas."
+    )
+
+
+def bloco_observacoes(problemas, descartes=(), data=None):
     """Caracteristicas permanentes da base -- nao sao incidentes do dia.
 
     Antes isto se chamava "Avisos de validacao" e repetia as mesmas duas linhas
@@ -203,12 +239,13 @@ def bloco_observacoes(problemas, substituicoes=()):
     um terceiro item de verdade ele some no meio dos dois de sempre. O nome
     agora diz o que a lista e; o que exige acao esta em bloco_alertas, no topo.
 
-    As substituicoes de fonte moram aqui pelo mesmo criterio: o descasamento de
-    ADS do Yahoo e estrutural (BP, Shell e Petrobras todo dia), a rotina o
-    resolve sozinha, e transforma-lo em alerta foi o que fez "Exige atencao"
-    abrir o e-mail por duas semanas sem que houvesse nada a fazer.
+    Os descartes JA CONHECIDOS do dividend yield moram aqui pelo mesmo
+    criterio -- o descasamento de ADS do Yahoo e estrutural, a rotina o trata
+    sozinha --, numa linha so. Os NOVOS vao para o alerta (bloco_alertas).
     """
-    problemas = list(problemas) + [texto_substituicao(s) for s in substituicoes]
+    conhecidos = [d for d in descartes if not d.get("novo")]
+    linha = texto_descartes_conhecidos(conhecidos, data or {})
+    problemas = list(problemas) + ([linha] if linha else [])
     if not problemas:
         return ""
     itens = "".join(f"<li style='margin-bottom:3px'>{html.escape(p)}</li>" for p in problemas)
@@ -253,7 +290,7 @@ def montar(relatorio, data, pages_url=""):
   </p>
   {bloco_alertas(relatorio)}
   {bloco_tabela(data, variacoes)}
-  {bloco_observacoes(problemas, relatorio.get("substituicoes", []))}
+  {bloco_observacoes(problemas, relatorio.get("descartes", []), data)}
   {link}
   <p style="color:#999;font-size:12px;margin-top:14px">
     Gerado automaticamente em {html.escape(str(gerado))} · mercado: Yahoo Finance ·

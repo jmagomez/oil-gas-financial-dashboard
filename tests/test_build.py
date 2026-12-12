@@ -273,7 +273,14 @@ def test_margem_exibida_e_a_recalculada():
 def test_divergencia_de_margem_e_reportada_sem_descartar_a_fonte():
     data = bd.enriquecer({"empresas": [empresa_sintetica(189335.0, 55.0, 0.68)]})
     problemas = bd.validate(data)
-    assert any("margem da fonte" in p and "nao-controladores" in p for p in problemas)
+    msg = next(p for p in problemas if "margem líquida exibida" in p)
+    # pt-BR e legivel para quem le o e-mail: virgula decimal, ponto de milhar,
+    # qual margem a tela mostra e de onde vem a diferenca. Ate 12/2026 a linha
+    # dizia "margem da fonte (0.68%) implica lucro de 1,287" -- milhar
+    # americano num e-mail em portugues.
+    assert "(0,03%)" in msg and "(0,68%)" in msg and "US$ 55 mi" in msg
+    assert "não controladores" in msg
+    assert "0.68" not in msg and "1,287" not in msg
 
 
 def test_margem_ja_coerente_fica_intacta_e_sem_aviso():

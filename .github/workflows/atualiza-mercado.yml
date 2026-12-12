@@ -76,6 +76,11 @@ jobs:
               linhas.append(f"[rejeitado] {r['ticker']} {r['campo']}={r['valor']}: {r['motivo']}")
           for f in rel["falhas"]:
               linhas.append(f"[sem dado] {f['ticker']}: {f['motivo']}")
+          # Descarte ja conhecido (campo ja vazio) e caracteristica estavel: nao
+          # entra no corpo do commit, como nao entra no alerta do e-mail.
+          for d in rel.get("descartes", []):
+              if d["novo"]:
+                  linhas.append(f"[descartado] {d['ticker']} {d['campo']}={d['valor_fonte']}: {d['motivo']}")
           print("\n".join(linhas))
           PY
             echo "FIM"

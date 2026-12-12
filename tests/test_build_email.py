@@ -212,40 +212,67 @@ def test_sem_caixa_de_12_meses_o_email_cai_para_o_yield_de_mercado():
 
 
 # ---------------------------------------------------------------------------
-# Substituicao de fonte (ADR) e rejeicao sao coisas diferentes
+# Descarte do yield da fonte: conhecido (ressalva, 1 linha) x novo (alerta)
 #
 # Por duas semanas o e-mail abriu todo dia com "Exige atencao" por causa do
-# yield de BP e PBR -- que a rotina ja sabia resolver sozinha. Alerta que nao
-# tem o que fazer treina o leitor a ignorar o alerta que tem.
+# yield de BP e PBR -- que a rotina ja sabia tratar. Depois, de 08 a 12/12, as
+# ressalvas traziam TRES linhas com os numeros do dia num bloco que promete
+# "caracteristicas estaveis". Agora: o descarte ja conhecido e uma linha so,
+# sem numero; o descarte NOVO (ontem havia valor) e alerta, com os numeros.
 # ---------------------------------------------------------------------------
-def _substituicao():
+def _descarte(ticker="BP", novo=False, fonte=0.7656, caixa=4.54, razao=5.93):
     return {
-        "ticker": "BP", "campo": "dividend_yield_pct", "valor_fonte": 0.7656,
-        "valor_usado": 4.54, "origem": "caixa_12m", "razao": 5.93, "motivo": "x",
+        "ticker": ticker, "campo": "dividend_yield_pct", "valor_fonte": fonte,
+        "valor_caixa": caixa, "razao": razao, "novo": novo, "motivo": "x",
     }
 
 
-def test_substituicao_de_fonte_vai_para_as_ressalvas_e_nao_para_o_alerta(dados):
-    h = be.montar(
-        {"mudancas": [], "rejeicoes": [], "falhas": [], "substituicoes": [_substituicao()]}, dados
-    )
+def _rel(**kw):
+    base = {"mudancas": [], "rejeicoes": [], "falhas": [], "descartes": []}
+    base.update(kw)
+    return base
+
+
+def test_descartes_conhecidos_viram_uma_linha_sem_os_numeros_do_dia(dados):
+    """O caso de 12/12/2026: SHEL 1,58/3,27, BP 0,77/4,83, PBR 24,09/6,78."""
+    desc = [_descarte("SHEL", fonte=1.58, caixa=3.27, razao=2.07),
+            _descarte("BP", fonte=0.77, caixa=4.83, razao=6.29),
+            _descarte("PBR", fonte=24.09, caixa=6.78, razao=0.28)]
+    h = be.montar(_rel(descartes=desc), dados)
     assert "Exige atenção" not in h
-    assert "Ressalvas conhecidas" in h
-    assert "0,77%" in h and "4,54%" in h and "5,93x" in h
+    rodape = h.split("Ressalvas conhecidas")[1]
+    linhas = [li for li in rodape.split("<li") if "Dividend yield de mercado vazio" in li]
+    assert len(linhas) == 1, "um fenomeno, uma linha"
+    for numero in ("1,58", "0,77", "24,09", "6,29", "2,07"):
+        assert numero not in rodape, f"numero do dia {numero} no bloco de caracteristicas estaveis"
+    assert "BP, Petrobras e Shell" in rodape  # ordem estavel (por ticker), nomes do arquivo
 
 
-def test_substituicao_sem_valor_da_fonte_nao_afirma_causa_que_nao_conhece(dados):
-    sub = {**_substituicao(), "valor_fonte": None, "razao": None}
-    h = be.montar({"mudancas": [], "rejeicoes": [], "falhas": [], "substituicoes": [sub]}, dados)
-    assert "sem valor" in h
-    assert "ADS" not in h.split("Ressalvas conhecidas")[1]
+def test_texto_da_ressalva_e_o_mesmo_qualquer_que_seja_o_numero_do_dia(dados):
+    a = be.montar(_rel(descartes=[_descarte(fonte=0.77, caixa=4.83, razao=6.29)]), dados)
+    b = be.montar(_rel(descartes=[_descarte(fonte=0.71, caixa=4.20, razao=5.91)]), dados)
+    ressalva = lambda h: h.split("Ressalvas conhecidas")[1]  # noqa: E731
+    assert ressalva(a) == ressalva(b)
 
 
-def test_rejeicao_continua_no_alerta_mesmo_havendo_substituicao(dados, relatorio):
-    relatorio["substituicoes"] = [_substituicao()]
+def test_descarte_novo_abre_o_alerta_com_os_numeros(dados):
+    h = be.montar(_rel(descartes=[_descarte("XOM", novo=True, fonte=0.42, caixa=2.77, razao=6.6)]), dados)
+    alerta = h.split("Exige atenção")[1].split("Ressalvas conhecidas")[0]
+    assert "XOM" in alerta and "0,42%" in alerta and "2,77%" in alerta and "6,60×" in alerta
+
+
+def test_descarte_sem_caixa_para_cruzar_pede_a_janela_e_nao_o_forcar(dados):
+    d = {**_descarte(novo=True), "valor_caixa": None, "razao": None}
+    h = be.montar(_rel(descartes=[d]), dados)
+    alerta = h.split("Exige atenção")[1]
+    assert "dividendos_pagos" in alerta and "--forcar" in alerta and "não rode" in alerta
+
+
+def test_rejeicao_continua_no_alerta_mesmo_havendo_descarte_conhecido(dados, relatorio):
+    relatorio["descartes"] = [_descarte()]
     h = be.montar(relatorio, dados)
     assert "Exige atenção" in h and "Ressalvas conhecidas" in h
 
 
-def test_relatorio_antigo_sem_a_chave_substituicoes_continua_funcionando(dados):
+def test_relatorio_antigo_sem_a_chave_descartes_continua_funcionando(dados):
     assert be.montar({"mudancas": [], "rejeicoes": [], "falhas": []}, dados)

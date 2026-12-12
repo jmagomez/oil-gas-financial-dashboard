@@ -486,9 +486,11 @@ def test_yield_corroborado_pelo_caixa_e_mantido(fonte, caixa):
         ("PBR", 23.19, 6.34, 0.27),  # dividendo em BRL sobre preco em USD
     ],
 )
-def test_yield_descasado_e_substituido_pelo_caixa(nome, fonte, caixa, razao_aprox):
+def test_yield_descasado_e_descartado_e_nao_trocado_pelo_caixa(nome, fonte, caixa, razao_aprox):
+    """Ate 12/12/2026 o caixa era gravado no lugar -- e a coluna "mercado" passava
+    a misturar declarado (4 empresas) e pago (3) sob o mesmo rotulo."""
     d = umd.arbitra_yield(fonte, caixa)
-    assert d.origem == umd.ORIGEM_CAIXA and d.valor == caixa
+    assert d.origem == umd.ORIGEM_DESCARTADO and d.valor is None
     assert d.valor_fonte == fonte
     assert d.razao == pytest.approx(razao_aprox, rel=0.05)
     assert "diverge" in d.motivo
@@ -499,22 +501,22 @@ def test_sem_referencia_de_caixa_o_yield_da_fonte_segue_para_as_defesas_antigas(
     assert d.valor == 0.77 and not d.cruzado and d.origem == umd.ORIGEM_FONTE
 
 
-def test_fonte_sem_yield_usa_o_caixa():
+def test_fonte_sem_yield_nao_vira_o_caixa():
     d = umd.arbitra_yield(None, 4.54)
-    assert d.origem == umd.ORIGEM_CAIXA and d.valor == 4.54 and d.cruzado
+    assert d.valor is None and d.origem == umd.ORIGEM_FONTE and d.cruzado
 
 
-def test_fonte_diz_zero_mas_houve_pagamento_prevalece_o_caixa():
+def test_fonte_diz_zero_mas_houve_pagamento_o_zero_e_descartado():
     d = umd.arbitra_yield(0.0, 4.54)
-    assert d.origem == umd.ORIGEM_CAIXA and d.valor == 4.54
+    assert d.origem == umd.ORIGEM_DESCARTADO and d.valor is None and d.valor_fonte == 0.0
 
 
 def test_regua_do_cruzamento_e_simetrica_nas_duas_direcoes():
     r = umd.RAZAO_MAX_CRUZAMENTO
     assert umd.arbitra_yield(4.0, 4.0 * r * 0.99).origem == umd.ORIGEM_FONTE  # caixa maior
     assert umd.arbitra_yield(4.0, 4.0 / r * 1.01).origem == umd.ORIGEM_FONTE  # caixa menor
-    assert umd.arbitra_yield(4.0, 4.0 * r * 1.01).origem == umd.ORIGEM_CAIXA
-    assert umd.arbitra_yield(4.0, 4.0 / r * 0.99).origem == umd.ORIGEM_CAIXA
+    assert umd.arbitra_yield(4.0, 4.0 * r * 1.01).origem == umd.ORIGEM_DESCARTADO
+    assert umd.arbitra_yield(4.0, 4.0 / r * 0.99).origem == umd.ORIGEM_DESCARTADO
 
 
 def _dados_com_caixa(dados, ticker, anterior, market_cap, pagos):
@@ -551,7 +553,8 @@ def test_regua_do_cruzamento_e_a_mesma_do_validate_do_dashboard(dados):
     dentro, fora = caixa / 1.30, caixa / 1.40
     assert not acusado(dentro) and acusado(fora)
     assert umd.arbitra_yield(dentro, caixa).origem == umd.ORIGEM_FONTE
-    assert umd.arbitra_yield(fora, caixa).origem == umd.ORIGEM_CAIXA
+    assert umd.arbitra_yield(fora, caixa).origem == umd.ORIGEM_DESCARTADO
+    assert bd.RAZAO_MAX_YIELD_MERCADO_CAIXA == umd.RAZAO_MAX_CRUZAMENTO
 
 
 def _cot(**kw):
@@ -560,50 +563,72 @@ def _cot(**kw):
     return base
 
 
-def test_incidente_bp_yield_errado_nao_congela_mais_e_nao_vira_rejeicao(dados):
-    # Estado real: 4.71 preso desde julho; Yahoo manda 0.76559335 todo dia.
-    _dados_com_caixa(dados, "BP", 4.71, 114_516, [1276, 1278, 1302, 1345])
+def test_incidente_bp_valor_do_dia_anterior_e_esvaziado_e_o_descarte_e_novo(dados):
+    # Estado de 12/12/2026: 4,83 gravado (era o proprio caixa); Yahoo manda 0,77.
+    _dados_com_caixa(dados, "BP", 4.83, 114_516, [1276, 1278, 1302, 1345])
     finais, rel = umd.aplica_cotacoes(
         dados, {"BP": _cot(market_cap=114_516, dividend_yield_pct=0.76559335)}
     )
-    assert finais["BP"]["dividend_yield_pct"] == pytest.approx(4.54, abs=0.005)
-    assert rel.rejeicoes == []  # o e-mail nao abre mais com "Exige atencao"
-    assert [s["ticker"] for s in rel.substituicoes] == ["BP"]
-    assert rel.substituicoes[0]["valor_fonte"] == 0.76559335
+    assert finais["BP"]["dividend_yield_pct"] is None
+    assert rel.rejeicoes == []
+    [d] = rel.descartes
+    assert d["ticker"] == "BP" and d["valor_fonte"] == 0.76559335 and d["novo"] is True
+    assert d["valor_caixa"] == pytest.approx(4.54, abs=0.01)
+    assert any(m["campo"] == "dividend_yield_pct" and m["depois"] is None for m in rel.mudancas)
+
+
+def test_descarte_ja_conhecido_nao_e_novo_e_nao_gera_mudanca(dados):
+    """Campo ja vazio por descarte anterior: e a caracteristica estavel."""
+    _dados_com_caixa(dados, "BP", None, 114_516, [1276, 1278, 1302, 1345])
+    finais, rel = umd.aplica_cotacoes(
+        dados, {"BP": _cot(market_cap=114_516, dividend_yield_pct=0.77)}
+    )
+    assert finais["BP"]["dividend_yield_pct"] is None
+    assert [d["novo"] for d in rel.descartes] == [False]
+    assert not [m for m in rel.mudancas if m["campo"] == "dividend_yield_pct"]
 
 
 def test_incidente_pbr_yield_em_moeda_errada(dados):
-    _dados_com_caixa(dados, "PBR", 5.34, 107_234, [1498, 2213, 1512, 1573])
+    _dados_com_caixa(dados, "PBR", None, 107_234, [1498, 2213, 1512, 1573])
     finais, rel = umd.aplica_cotacoes(
         dados, {"PBR": _cot(market_cap=107_234, dividend_yield_pct=23.189092)}
     )
-    assert finais["PBR"]["dividend_yield_pct"] == pytest.approx(6.34, abs=0.005)
-    assert rel.rejeicoes == []
+    assert finais["PBR"]["dividend_yield_pct"] is None
+    assert rel.rejeicoes == [] and rel.descartes[0]["razao"] == pytest.approx(0.27, abs=0.01)
 
 
-def test_incidente_shell_erro_de_nivel_aceito_antes_e_corrigido_agora(dados):
-    """O caso inverso: o valor ERRADO estava no arquivo, e o certo e +93%.
-
-    Sem o `cruzado`, o limite de variacao de 60% rejeitaria o yield correto
-    (3,05) por compara-lo com o errado preso (1,58) -- o congelamento por outro
-    caminho.
-    """
-    _dados_com_caixa(dados, "SHEL", 1.58, 278_215, [2069, 2100, 2164, 2152])
+def test_yield_volta_a_ser_critico_e_o_campo_volta_a_ter_valor(dados):
+    """Se o Yahoo corrigir a conta, o valor da fonte volta sem --forcar."""
+    _dados_com_caixa(dados, "SHEL", None, 278_215, [2069, 2100, 2164, 2152])
     finais, rel = umd.aplica_cotacoes(
-        dados, {"SHEL": _cot(market_cap=278_215, dividend_yield_pct=1.58)}
+        dados, {"SHEL": _cot(market_cap=278_215, dividend_yield_pct=3.10)}
     )
-    assert finais["SHEL"]["dividend_yield_pct"] == pytest.approx(3.05, abs=0.005)
-    assert rel.rejeicoes == []
-    assert rel.mudancas[-1]["campo"] == "dividend_yield_pct"
+    assert finais["SHEL"]["dividend_yield_pct"] == 3.10
+    assert rel.descartes == [] and rel.rejeicoes == []
 
 
-def test_yield_correto_da_fonte_continua_sendo_o_da_fonte_e_nao_gera_substituicao(dados):
+def test_yield_correto_da_fonte_continua_sendo_o_da_fonte_e_nao_gera_descarte(dados):
     _dados_com_caixa(dados, "XOM", 2.55, 661_446, [4366, 4334, 4299, 4264])
     finais, rel = umd.aplica_cotacoes(
         dados, {"XOM": _cot(market_cap=661_446, dividend_yield_pct=2.54)}
     )
     assert finais["XOM"]["dividend_yield_pct"] == 2.54
-    assert rel.substituicoes == [] and rel.rejeicoes == []
+    assert rel.descartes == [] and rel.rejeicoes == []
+
+
+def test_sem_caixa_e_sem_anterior_o_valor_da_fonte_nao_entra(dados):
+    """O buraco que o campo vazio abriria: BP com a janela de caixa quebrada.
+
+    Sem caixa nao ha cruzamento; sem anterior, o limite de variacao nao tem com
+    o que comparar. Gravar aqui seria aceitar 0,77% sem conferencia nenhuma.
+    """
+    bp = next(e for e in dados["empresas"] if e["ticker"] == "BP")
+    bp["mercado"]["dividend_yield_pct"] = None
+    bp["historico"], bp["q_recente"]["dividendos_pagos"] = [], None
+    finais, rel = umd.aplica_cotacoes(dados, {"BP": _cot(dividend_yield_pct=0.77)})
+    assert finais["BP"]["dividend_yield_pct"] is None
+    [d] = rel.descartes
+    assert d["novo"] is True and d["valor_caixa"] is None
 
 
 def test_sem_caixa_o_limite_de_variacao_continua_valendo(dados):
@@ -617,54 +642,90 @@ def test_sem_caixa_o_limite_de_variacao_continua_valendo(dados):
     assert any(r["campo"] == "dividend_yield_pct" for r in rel.rejeicoes)
 
 
-def test_faixa_de_plausibilidade_vale_para_o_valor_de_caixa(dados):
-    """Dividendo pago absurdo no arquivo nao pode virar yield de 360%."""
+def test_caixa_absurdo_nao_vira_yield_e_o_descarte_vai_para_o_alerta(dados):
+    """Dividendo pago absurdo no arquivo (yield de 36.000%): a fonte e descartada,
+    nada de caixa e gravado, e o descarte e NOVO -- alguem precisa olhar o arquivo."""
     _dados_com_caixa(dados, "XOM", 2.55, 1_000, [90_000, 90_000, 90_000, 90_000])
     finais, rel = umd.aplica_cotacoes(
         dados, {"XOM": _cot(market_cap=1_000, dividend_yield_pct=2.54)}
     )
-    assert finais["XOM"]["dividend_yield_pct"] == 2.55  # mantido
-    assert any("faixa" in r["motivo"] for r in rel.rejeicoes)
+    assert finais["XOM"]["dividend_yield_pct"] is None
+    assert [d["novo"] for d in rel.descartes] == [True]
 
 
-def test_main_reproduz_o_incidente_de_08_12_2026(dados, tmp_path, monkeypatch):
-    """De ponta a ponta, com os valores EXATOS que o Yahoo devolveu no dia."""
+def test_main_reproduz_o_e_mail_de_12_12_2026(dados, tmp_path, monkeypatch):
+    """De ponta a ponta, com os valores que o Yahoo devolveu e o estado do arquivo
+    (BP, Shell e Petrobras com o campo ja esvaziado)."""
     import build_dashboard as bd
 
-    _dados_com_caixa(dados, "BP", 4.71, 114_516, [1276, 1278, 1302, 1345])
-    _dados_com_caixa(dados, "PBR", 5.34, 107_234, [1498, 2213, 1512, 1573])
-    _dados_com_caixa(dados, "SHEL", 1.68, 278_215, [2069, 2100, 2164, 2152])
+    _dados_com_caixa(dados, "BP", None, 107_613, [1276, 1278, 1302, 1345])
+    _dados_com_caixa(dados, "PBR", None, 100_274, [1498, 2213, 1512, 1573])
+    _dados_com_caixa(dados, "SHEL", None, 259_848, [2069, 2100, 2164, 2152])
     alvo = tmp_path / "d.json"
     alvo.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
 
     cotacoes = {e["ticker"]: dict(e["mercado"]) for e in dados["empresas"]}
-    cotacoes["BP"]["dividend_yield_pct"] = 0.76870904  # 6x menor: ADS
-    cotacoes["PBR"]["dividend_yield_pct"] = 23.723468  # BRL sobre USD
-    cotacoes["SHEL"]["dividend_yield_pct"] = 1.58  # 2x menor: ADS
+    cotacoes["BP"]["dividend_yield_pct"] = 0.77
+    cotacoes["PBR"]["dividend_yield_pct"] = 24.09
+    cotacoes["SHEL"]["dividend_yield_pct"] = 1.58
     monkeypatch.setattr(umd, "busca_cotacoes", lambda _t: copy.deepcopy(cotacoes))
 
     relatorio = tmp_path / "rel.json"
     assert umd.main(["--json", str(alvo), "--relatorio", str(relatorio)]) == 0
 
     rel = json.loads(relatorio.read_text(encoding="utf-8"))
-    assert rel["rejeicoes"] == [], "o yield descasado agora e SUBSTITUIDO, nao recusado"
-    assert {s["ticker"] for s in rel["substituicoes"]} == {"BP", "PBR", "SHEL"}
+    assert rel["rejeicoes"] == []
+    assert {d["ticker"] for d in rel["descartes"]} == {"BP", "PBR", "SHEL"}
+    assert not any(d["novo"] for d in rel["descartes"]), "estavel: nada abre o alerta"
 
-    gravado = json.loads(alvo.read_text(encoding="utf-8"))
-    por_ticker = {e["ticker"]: e["mercado"]["dividend_yield_pct"] for e in gravado["empresas"]}
-    assert por_ticker["BP"] == pytest.approx(4.54, abs=0.005)
-    assert por_ticker["PBR"] == pytest.approx(6.34, abs=0.005)
-    assert por_ticker["SHEL"] == pytest.approx(3.05, abs=0.005)
-    # E o arquivo reescrito passa pela propria validacao do dashboard, sem a
-    # ressalva de ADR que a Shell carregava todo dia.
+    texto = alvo.read_text(encoding="utf-8")
+    gravado = json.loads(texto)
+    assert all(e["mercado"]["dividend_yield_pct"] is None
+               for e in gravado["empresas"] if e["ticker"] in ("BP", "PBR", "SHEL"))
+    assert '"dividend_yield_pct": null' in texto  # escrita cirurgica serializa o vazio
     problemas = bd.validate(bd.enriquecer(gravado))
     assert not [p for p in problemas if "razão de ADR" in p]
 
 
-def test_relatorio_serializa_as_substituicoes_e_o_resumo_as_lista(dados):
+def test_relatorio_serializa_os_descartes_e_o_resumo_os_lista(dados):
     _dados_com_caixa(dados, "BP", 4.71, 114_516, [1276, 1278, 1302, 1345])
     _, rel = umd.aplica_cotacoes(
         dados, {"BP": _cot(market_cap=114_516, dividend_yield_pct=0.7656)}
     )
-    assert rel.para_json()["substituicoes"][0]["origem"] == umd.ORIGEM_CAIXA
-    assert "substituido" in rel.resumo()
+    assert rel.para_json()["descartes"][0]["novo"] is True
+    assert "descartado" in rel.resumo() and "NOVO" in rel.resumo()
+
+
+def test_arquivo_vivo_nao_guarda_yield_de_caixa_no_campo_de_mercado():
+    """O campo de mercado nunca e copia do derivado: ou e o da fonte (dentro da
+    regua) ou e vazio. Trava a volta silenciosa do comportamento de 08-12/12."""
+    import build_dashboard as bd
+
+    dados = bd.enriquecer(json.loads((Path(__file__).resolve().parents[1]
+                                      / "indicadores_oleo_gas.json").read_text(encoding="utf-8")))
+    for e in dados["empresas"]:
+        mercado = e["mercado"]["dividend_yield_pct"]
+        caixa = e["q_recente"]["derivados"].get("dividend_yield_caixa_pct")
+        if mercado is not None and caixa:
+            razao = caixa / mercado
+            assert 1 / umd.RAZAO_MAX_CRUZAMENTO <= razao <= umd.RAZAO_MAX_CRUZAMENTO, e["ticker"]
+
+
+def test_esvaziar_um_campo_e_escrita_cirurgica_de_null(dados, tmp_path, monkeypatch):
+    """O unico caminho que grava vazio: valor anterior + descarte. Tem de sair
+    `null` no texto (nao 0, nao "None"): a escrita e de texto, nao json.dump."""
+    _dados_com_caixa(dados, "BP", 4.83, 114_516, [1276, 1278, 1302, 1345])
+    alvo = tmp_path / "d.json"
+    alvo.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    antes = alvo.read_text(encoding="utf-8")
+
+    cotacoes = {e["ticker"]: dict(e["mercado"]) for e in dados["empresas"]}
+    cotacoes["BP"].update(market_cap=114_516, dividend_yield_pct=0.77)
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda _t: copy.deepcopy(cotacoes))
+    assert umd.main(["--json", str(alvo), "--relatorio", str(tmp_path / "r.json")]) == 0
+
+    depois = alvo.read_text(encoding="utf-8")
+    bp = next(e for e in json.loads(depois)["empresas"] if e["ticker"] == "BP")
+    assert bp["mercado"]["dividend_yield_pct"] is None
+    assert '"dividend_yield_pct": null' not in antes
+    assert '"dividend_yield_pct": null' in depois
