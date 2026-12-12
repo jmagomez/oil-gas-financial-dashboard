@@ -142,6 +142,9 @@ export const referenciaSchema = z.object({
   notas: z.array(z.string()),
   versao_dados: z.string().min(1),
   atualizado_em: z.string().regex(ISO_DATE),
+  // Data do pregao a que os precos se referem (calendario da NYSE, 12/2026).
+  // Opcional: payload anterior ao campo continua valido.
+  pregao_mercado: z.string().regex(ISO_DATE).optional(),
   schema_historico: z.string().optional(),
 });
 
