@@ -50,7 +50,7 @@
       "ticker": "CVX", "nome": "Chevron", "pais": "EUA",
       "anual": {"ano": 2025, "receita": 184430, "lucro_liquido": 12490, "ebitda": 36490, "margem_liquida_pct": 6.77, "fluxo_caixa_operacional": 33940, "fcf": 16590, "capex": -17350, "divida_liquida": 34461, "divida_patrimonio_pct": 21.2, "roe_pct": 7.1, "roa_pct": 4.2, "producao_kboed": 3720},
       "q_recente": {"trimestre": "Q3 2026", "receita": 65237, "lucro_liquido": 9924, "ebitda": 20404, "margem_liquida_pct": 15.21, "fluxo_caixa_operacional": 16014, "fcf": 12003, "capex": -4011, "dividendos_pagos": 3482, "recompras": 2502, "divida_liquida": 20730, "nao_controladores": 5650, "divida_patrimonio_pct": 17.3, "roe_pct": 13.88, "roa_pct": 8.08, "producao_kboed": 3980, "preco_realizado_liquidos_usd": 62.72},
-      "mercado": {"market_cap": 387265, "pe": 14.57, "dividend_yield_pct": 3.36, "preco_acao": 198.47},
+      "mercado": {"market_cap": 387265, "pe": 14.55, "dividend_yield_pct": 3.36, "preco_acao": 198.47},
       "historico": [
         {"periodo": "2025-Q2", "receita": 44375, "lucro_liquido": 2490, "ebitda": 8653, "fluxo_caixa_operacional": 8576, "fcf": 4864, "capex": -3712, "divida_liquida": 25401, "producao_kboed": 3396},
         {"periodo": "2025-Q3", "receita": 48169, "lucro_liquido": 3539, "ebitda": 11810, "fluxo_caixa_operacional": 9385, "fcf": 4941, "capex": -4444, "dividendos_pagos": 3429, "recompras": 2566, "divida_liquida": 33817, "nao_controladores": 5757, "producao_kboed": 4086},
@@ -65,7 +65,7 @@
       "ticker": "SHEL", "nome": "Shell", "pais": "Reino Unido",
       "anual": {"ano": 2025, "receita": 266886, "lucro_liquido": 17837, "ebitda": 52881, "margem_liquida_pct": 6.79, "fluxo_caixa_operacional": 42863, "fcf": 23916, "capex": -18948, "divida_liquida": 46013, "divida_patrimonio_pct": 20.7, "roe_pct": 10.1, "roa_pct": 4.7, "producao_kboed": 2800},
       "q_recente": {"trimestre": "Q3 2026", "receita": 92848, "lucro_liquido": 12057, "ebitda": 24822, "margem_liquida_pct": 12.99, "fluxo_caixa_operacional": 21043, "fcf": 13465, "capex": -7578, "dividendos_pagos": 2152, "recompras": 3183, "divida_liquida": 39650, "nao_controladores": 1078, "divida_patrimonio_pct": 38.3, "roe_pct": 16.48, "roa_pct": 7.78, "producao_kboed": 2574, "preco_realizado_liquidos_usd": 84.00},
-      "mercado": {"market_cap": 259848, "pe": 8.03, "dividend_yield_pct": null, "preco_acao": 92.55},
+      "mercado": {"market_cap": 259755, "pe": 7.99, "dividend_yield_pct": null, "preco_acao": 92.55},
       "historico": [
         {"periodo": "2025-Q2", "receita": 65406, "lucro_liquido": 3601, "ebitda": 12513, "fluxo_caixa_operacional": 11937, "fcf": 6487, "capex": -5450, "divida_liquida": 42993, "producao_kboed": 2645},
         {"periodo": "2025-Q3", "receita": 68153, "lucro_liquido": 5322, "ebitda": 15031, "fluxo_caixa_operacional": 12207, "fcf": 7650, "capex": -4557, "dividendos_pagos": 2103, "recompras": 3610, "divida_liquida": 40924, "nao_controladores": 1999, "producao_kboed": 2766},
@@ -95,7 +95,7 @@
       "ticker": "EQNR", "nome": "Equinor", "pais": "Noruega",
       "anual": {"ano": 2025, "receita": 106462, "lucro_liquido": 5043, "ebitda": 37826, "margem_liquida_pct": 4.75, "fluxo_caixa_operacional": 19971, "fcf": 5977, "capex": -13994, "divida_liquida": 11887, "divida_patrimonio_pct": 77, "roe_pct": 12.2, "roa_pct": 3.8, "producao_kboed": 2137},
       "q_recente": {"trimestre": "Q3 2026", "receita": 32936, "lucro_liquido": 2536, "ebitda": 14826, "margem_liquida_pct": 7.7, "fluxo_caixa_operacional": 7547, "fcf": 4675, "capex": -2872, "dividendos_pagos": 938, "recompras": 3137, "divida_liquida": 5667, "nao_controladores": 81, "divida_patrimonio_pct": 66.0, "roe_pct": 26.28, "roa_pct": 8.02, "producao_kboed": 2166, "preco_realizado_liquidos_usd": 92.30},
-      "mercado": {"market_cap": 86699, "pe": 7.68, "dividend_yield_pct": 3.96, "preco_acao": 36.69},
+      "mercado": {"market_cap": 86699, "pe": 7.61, "dividend_yield_pct": 3.96, "preco_acao": 36.69},
       "historico": [
         {"periodo": "2025-Q2", "receita": 25130, "lucro_liquido": 1313, "ebitda": 9537, "fluxo_caixa_operacional": 2477, "fcf": -924, "capex": -3401, "divida_liquida": 10546, "producao_kboed": 2096},
         {"periodo": "2025-Q3", "receita": 26017, "lucro_liquido": -210, "ebitda": 8401, "fluxo_caixa_operacional": 6346, "fcf": 2926, "capex": -3420, "dividendos_pagos": 938, "recompras": 4712, "divida_liquida": 8564, "nao_controladores": 67, "producao_kboed": 2130},
@@ -110,7 +110,7 @@
       "ticker": "TTE", "nome": "TotalEnergies", "pais": "França",
       "anual": {"ano": 2025, "receita": 182344, "lucro_liquido": 13127, "ebitda": 34806, "margem_liquida_pct": 7.33, "fluxo_caixa_operacional": 27343, "fcf": 10390, "capex": -16953, "divida_liquida": 32907, "divida_patrimonio_pct": 52, "roe_pct": 11.3, "roa_pct": 4.55, "producao_kboed": 2530},
       "q_recente": {"trimestre": "Q3 2026", "receita": 61859, "lucro_liquido": 8263, "ebitda": 18606, "margem_liquida_pct": 13.36, "fluxo_caixa_operacional": 15390, "fcf": 10827, "capex": -4563, "dividendos_pagos": 2155, "recompras": 1507, "divida_liquida": 25188, "nao_controladores": 4268, "divida_patrimonio_pct": 47.5, "roe_pct": 16.89, "roa_pct": 6.56, "producao_kboed": 2474, "preco_realizado_liquidos_usd": 87.10},
-      "mercado": {"market_cap": 178878, "pe": 8.17, "dividend_yield_pct": 4.74, "preco_acao": 81.84},
+      "mercado": {"market_cap": 178878, "pe": 8.14, "dividend_yield_pct": 4.74, "preco_acao": 81.84},
       "historico": [
         {"periodo": "2025-Q2", "receita": 44676, "lucro_liquido": 2687, "ebitda": 9028, "fluxo_caixa_operacional": 5960, "fcf": 1194, "capex": -4766, "divida_liquida": 36614, "producao_kboed": 2503},
         {"periodo": "2025-Q3", "receita": 43844, "lucro_liquido": 3683, "ebitda": 10398, "fluxo_caixa_operacional": 8349, "fcf": 4537, "capex": -3812, "dividendos_pagos": 2216, "recompras": 2349, "divida_liquida": 35073, "nao_controladores": 2384, "producao_kboed": 2508},
@@ -125,7 +125,7 @@
       "ticker": "PBR", "nome": "Petrobras", "pais": "Brasil",
       "anual": {"ano": 2025, "receita": 89200, "lucro_liquido": 19740, "ebitda": 37310, "margem_liquida_pct": 22.13, "fluxo_caixa_operacional": 35910, "fcf": 16420, "capex": -19490, "divida_liquida": 60596, "divida_patrimonio_pct": 91.96, "roe_pct": 28.1, "roa_pct": 9.4, "producao_kboed": 2990},
       "q_recente": {"trimestre": "Q3 2026", "receita": 32970, "lucro_liquido": 7739, "ebitda": 16065, "margem_liquida_pct": 23.47, "fluxo_caixa_operacional": 12028, "fcf": 6626, "capex": -5402, "dividendos_pagos": 1573, "recompras": 0, "divida_liquida": 57880, "nao_controladores": 180, "divida_patrimonio_pct": 71.7, "roe_pct": 27.89, "roa_pct": 10.63, "producao_kboed": 3512, "preco_realizado_liquidos_usd": null},
-      "mercado": {"market_cap": 100274, "pe": 3.72, "dividend_yield_pct": null, "preco_acao": 15.56},
+      "mercado": {"market_cap": 100274, "pe": 3.69, "dividend_yield_pct": null, "preco_acao": 15.56},
       "historico": [
         {"periodo": "2025-Q2", "receita": 21037, "lucro_liquido": 4734, "ebitda": 9075, "fluxo_caixa_operacional": 7465, "fcf": 3463, "capex": -4002, "divida_liquida": 58563, "producao_kboed": 2909},
         {"periodo": "2025-Q3", "receita": 23477, "lucro_liquido": 6027, "ebitda": 12117, "fluxo_caixa_operacional": 9856, "fcf": 4969, "capex": -4887, "dividendos_pagos": 2014, "recompras": 0, "divida_liquida": 59053, "nao_controladores": 381, "producao_kboed": 3140},
