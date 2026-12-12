@@ -62,7 +62,7 @@ tests/                   pytest — fórmulas derivadas, as duas rotinas de escr
   publica-artefatos/       gate: build -> pytest -> commit dos gerados, com rebase antes do push
 app/                     camada de apresentação em React + Vite (ver app/README.md)
 .github/workflows/
-  atualiza-mercado.yml      seg-sex 22:00 UTC — mercado, publica pelo gate, e-mail
+  atualiza-mercado.yml      seg-sex 22:37 UTC — mercado, publica pelo gate, e-mail
   atualiza-fundamentos.yml  dia 5 do mês — atualiza a PTAX, fundamentos (Yahoo + CVM), publica pelo gate
   build-dashboard.yml       on push (json/template/build/assets) — rede de segurança para edição manual
   ci.yml                    ruff check bloqueante + pytest, em PR e nos pushes que build-dashboard não cobre
@@ -80,6 +80,7 @@ suíte inteira rodava duas vezes em paralelo. Ao mexer em um, mexa no outro.
 
 - Faixas de plausibilidade por campo (ex.: P/E entre 0,5 e 200).
 - Limite de variação por atualização (40% preço/market cap, 70% múltiplos) — um desdobramento de ações ou troca de símbolo gera um valor válido isoladamente mas que pula de patamar; fica registrado como rejeição, não aplicado.
+- **"Var. dia" é o último pregão, não a diferença entre duas execuções.** Até 12/12/2026 o e-mail derivava a coluna de `mudancas` (preço desta execução ÷ preço da anterior). Execução não é pregão: a reexecução de 12/12 mostrou "—" para as sete (preço igual ao da carga da manhã), e um dia de falha somaria dois pregões sob o rótulo "dia". Hoje `variacao_ultimo_pregao` calcula `regularMarketPrice ÷ regularMarketPreviousClose − 1` da **mesma** resposta da fonte, e o valor vai para `Relatorio.variacao_dia` — **não** para o JSON (é retrato do dia; só o e-mail usa). Calculado, e não lido de `regularMarketChangePercent`, que tem a mesma ambiguidade fração/percentual do dividend yield. Fica `None` ("—") sem fechamento anterior, quando o preço caiu para o próprio `previousClose` (0% falso) e acima de ±25% (`VAR_DIA_MAX_PCT`: para uma major integrada, mais provável erro de dado que mercado). Relatório antigo sem a chave dá "—", nunca a diferença entre execuções.
 - **Dividend yield tem dois problemas diferentes, e só um é de escala.**
   1. _Escala_: `yfinance` já devolveu o campo tanto como fração (`0.0278`) quanto como percentual (`2.78`) — ambiguidade silenciosa de 100×. `normaliza_yield` **prefere o `trailingAnnualDividendYield`** (sempre fração), depois o cálculo `dividendo ÷ preço`, e só então o campo ambíguo, desambiguado por magnitude. Isso resolve escala e **só** escala.
   2. _Nível_ (razão de ADS e moeda): o Yahoo divide o dividendo da ação **ordinária**, na moeda **local**, pelo preço do **ADS**, em dólar. BP: ADS = 6 ordinárias → ~0,77% em vez de ~4,5%. Shell: ADS = 2 → ~1,6% em vez de ~3,1%. Petrobras: ADS = 2 e dividendo em BRL → ~23% em vez de ~6%. **Esse valor não é rejeitado por faixa nenhuma** (0,77% cabe em qualquer piso razoável: quem não paga dividendo tem yield zero de verdade) e é **estável** dia após dia.
@@ -221,7 +222,7 @@ regras que **cruzam a fronteira** entre pipeline e app.
 | arquivo | o que faz | quando roda | escreve no repo |
 |---|---|---|---|
 | `ci.yml` | lint e testes | push, pull request | não (`contents: read`) |
-| `atualiza-mercado.yml` | preços e câmbio | `0 22 * * 1-5` (19h BRT, dia útil); manual | **sim** |
+| `atualiza-mercado.yml` | preços e câmbio | `37 22 * * 1-5` (19h37 BRT, dia útil — na prática, horas depois: ver abaixo); manual | **sim** |
 | `atualiza-fundamentos.yml` | fundamentos trimestrais | `0 7 5 * *` (dia 5 de cada mês, 04h BRT); manual | **sim** |
 | `build-dashboard.yml` | regenera o HTML e o CSV | push em `indicadores_oleo_gas.json`, `dashboard_template.html` e afins | **sim** |
 | `deploy.yml` | publica no GitHub Pages | push; `workflow_run`; manual | não (publica no Pages) |
@@ -231,6 +232,30 @@ Quatro dos seis commitam no repositório, e três deles disparam uns aos outros:
 `atualiza-mercado` e `atualiza-fundamentos` escrevem o JSON, o push do JSON
 aciona `build-dashboard`, e o `deploy` reage por `workflow_run`. Ao mexer em
 gatilho, desenhe a cadeia inteira antes — é onde um laço nasce.
+
+**O cron do mercado atrasa horas, não minutos.** De 21/11 a 12/12/2026 as cargas
+agendadas para 22:00 UTC gravaram entre 02:58 e 13:23 UTC do dia seguinte — e
+uma, em 02/12, às 17:15 UTC (12h15 em Nova York, com o pregão aberto): preço
+intradiário gravado e enviado como "fechamento". Duas defesas, nenhuma
+suficiente sozinha:
+- o cron saiu da hora cheia (`37 22`), o pico de fila do GitHub — mitiga;
+- `update_market_data.pregao_aberto` recusa a carga entre 9h30 e 16h15 de Nova
+  York em dia útil (com horário de verão, via `zoneinfo`): nada é consultado nem
+  gravado, o relatório sai com `adiado` e o workflow **não manda e-mail** — o
+  quadro seria o de ontem sob o título de fechamento de hoje. A carga seguinte
+  pega o fechamento. Feriado da NYSE conta como aberto (não há calendário no
+  repositório): o custo é adiar uma carga que nada mudaria. `--intradiario`
+  existe para quem quiser o preço do momento de propósito; o workflow nunca o usa.
+- Os testes de `main` fixam o relógio (`_agora`, fixture `_mercado_fechado`):
+  sem isso a suíte passaria ou falharia conforme a hora do CI.
+
+**Action de terceiro é fixada por SHA de commit** (`tests/test_workflows.py`
+cobra). A de e-mail recebe a senha SMTP; uma tag é mutável. Em 12/12/2026 subiu
+de v6 (Node 20, aviso em toda execução) para v24 (`node24`), e o `from` passou a
+levar o endereço (`Nome <${{ secrets.MAIL_USERNAME }}>`): só o nome dependia de
+o Gmail reescrever o remetente. Ao atualizar, leia as notas das versões no meio
+— entre v6 e v24 houve troca de `HTTP_PROXY` por `SMTP_PROXY` (v20) e mudanças
+em STARTTLS e porta padrão (v21, v23); usamos 465 com `secure: true`, explícito.
 
 ## Ao mexer no código
 

@@ -39,12 +39,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import build_dashboard as bd
 import escrita_cirurgica as ec
@@ -105,6 +107,9 @@ class Relatorio:
     falhas: list[dict[str, Any]] = field(default_factory=list)
     descartes: list[dict[str, Any]] = field(default_factory=list)
     tickers_ok: list[str] = field(default_factory=list)
+    # {ticker: variacao % do ultimo pregao, como a fonte informa}. Nao vai para
+    # o JSON: e retrato do dia, so o e-mail usa. Ver `variacao_ultimo_pregao`.
+    variacao_dia: dict[str, float] = field(default_factory=dict)
 
     def mudou(self, ticker: str, campo: str, antes: float | None, depois: float | None) -> None:
         var = ((depois - antes) / abs(antes) * 100) if (antes and depois is not None) else None
@@ -183,6 +188,7 @@ class Relatorio:
             "rejeicoes": self.rejeicoes,
             "falhas": self.falhas,
             "descartes": self.descartes,
+            "variacao_dia": self.variacao_dia,
         }
 
 
@@ -403,8 +409,42 @@ def arbitra_yield(bruto: float | None, caixa: float | None) -> DecisaoYield:
     )
 
 
+# Acima disto, a "variacao do dia" de uma major integrada e mais provavelmente
+# erro de dado (fechamento anterior de outra classe, split nao ajustado) do que
+# mercado. So afeta a coluna do e-mail: o valor vira "—", nada e gravado.
+VAR_DIA_MAX_PCT = 25.0
+
+
+def variacao_ultimo_pregao(info: dict[str, Any]) -> float | None:
+    """Variacao % do ultimo pregao: fechamento (ou ultimo preco) / fechamento anterior.
+
+    Por que nao a diferenca entre duas execucoes da rotina (o que o e-mail usava
+    ate 12/12/2026): execucao nao e pregao. Uma reexecucao no mesmo dia dava
+    "—" para as sete; um dia de falha fazia a coluna "Var. dia" mostrar dois
+    pregoes somados. O par preco/fechamento anterior vem da MESMA resposta da
+    fonte, entao mede exatamente um pregao, rode a rotina quando rodar.
+
+    Calculado, e nao lido de `regularMarketChangePercent`: esse campo ja veio
+    como fracao e como percentual em versoes diferentes do yfinance -- a mesma
+    armadilha de escala do dividend yield (ver `normaliza_yield`).
+
+    So com `regularMarketPrice`/`currentPrice`: quando o preco cai para o
+    proprio `previousClose` (ver `extrai_campos`), a conta daria 0% falso.
+    """
+    preco = _primeiro(info, "regularMarketPrice", "currentPrice")
+    anterior = _primeiro(info, "regularMarketPreviousClose", "previousClose")
+    if preco is None or not anterior or anterior <= 0 or preco <= 0:
+        return None
+    var = (preco / anterior - 1) * 100
+    return round(var, 2) if abs(var) <= VAR_DIA_MAX_PCT else None
+
+
 def extrai_campos(info: dict[str, Any]) -> dict[str, float | None]:
-    """Traduz o dicionario cru do Yahoo para o formato do nosso JSON."""
+    """Traduz o dicionario cru do Yahoo para o formato do nosso JSON.
+
+    `var_dia_pct` nao e campo do JSON (nao esta em ORDEM_MERCADO): segue so
+    para o relatorio da execucao.
+    """
     preco = _primeiro(info, "regularMarketPrice", "currentPrice", "previousClose")
     market_cap = _primeiro(info, "marketCap")
     return {
@@ -413,6 +453,7 @@ def extrai_campos(info: dict[str, Any]) -> dict[str, float | None]:
         "market_cap": market_cap / 1e6 if market_cap is not None else None,
         "pe": _primeiro(info, "trailingPE"),
         "dividend_yield_pct": normaliza_yield(info, preco),
+        "var_dia_pct": variacao_ultimo_pregao(info),
     }
 
 
@@ -485,6 +526,9 @@ def aplica_cotacoes(
         if not recebido:
             rel.falhou(ticker, "sem resposta da fonte; bloco mantido integralmente")
             continue
+
+        if recebido.get("var_dia_pct") is not None:
+            rel.variacao_dia[ticker] = recebido["var_dia_pct"]
 
         houve_campo_valido = False
         for campo in ORDEM_MERCADO:
@@ -592,6 +636,34 @@ def atualiza_datas(bruto: str, hoje: date) -> str:
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
+NOVA_YORK = ZoneInfo("America/New_York")
+# 15 minutos alem das 16h: o leilao de fechamento e os ultimos prints ainda
+# mudam o `regularMarketPrice` logo depois do sino.
+PREGAO_NY = (time(9, 30), time(16, 15))
+
+
+def _agora() -> datetime:
+    """Relogio de `main`, isolado para os testes fixarem a hora."""
+    return datetime.now(timezone.utc)
+
+
+def pregao_aberto(agora: datetime) -> bool:
+    """True se `agora` cai dentro do pregao regular de Nova York (dia util).
+
+    O cron das 22:00 UTC e depois do fechamento o ano inteiro, mas o GitHub
+    atrasa execucoes agendadas por horas: entre 21/11 e 12/12/2026 as cargas
+    gravaram entre 02:58 e 13:23 UTC, e uma (02/12) as 17:15 UTC -- 12:15 em
+    Nova York, preco INTRADIARIO gravado como fechamento. Feriado da NYSE conta
+    como "aberto" aqui (nao ha calendario de feriados no repositorio): o custo
+    e adiar uma carga que nada mudaria, nunca gravar preco errado.
+    """
+    local = agora.astimezone(NOVA_YORK)
+    if local.weekday() >= 5:
+        return False
+    inicio, fim = PREGAO_NY
+    return inicio <= local.time() < fim
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem escrever")
@@ -599,7 +671,22 @@ def main(argv: list[str] | None = None) -> int:
                         help="ignora o limite de variacao (destrava campo congelado apos movimento real)")
     parser.add_argument("--relatorio", type=Path, help="grava o relatorio em JSON no caminho indicado")
     parser.add_argument("--json", type=Path, default=JSON_DADOS, help="caminho do arquivo de dados")
+    parser.add_argument("--intradiario", action="store_true",
+                        help="roda mesmo com o pregao de Nova York aberto (grava preco intradiario)")
     args = parser.parse_args(argv)
+
+    agora = _agora()
+    if pregao_aberto(agora) and not args.intradiario:
+        hora_ny = agora.astimezone(NOVA_YORK).strftime("%H:%M")
+        motivo = (f"pregao de Nova York aberto ({hora_ny} ET): o preco seria intradiario, "
+                  "nao o fechamento. Nada consultado, nada gravado; a proxima carga pega o fechamento.")
+        prefixo = "::warning::" if os.environ.get("GITHUB_ACTIONS") else ""
+        print(f"{prefixo}Carga adiada -- {motivo}")
+        if args.relatorio:
+            corpo = dict(Relatorio().para_json(), adiado=motivo)
+            args.relatorio.write_text(json.dumps(corpo, ensure_ascii=False, indent=2) + "\n",
+                                      encoding="utf-8")
+        return 0
 
     bruto = args.json.read_text(encoding="utf-8")
     dados = json.loads(bruto)

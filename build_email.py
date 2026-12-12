@@ -76,12 +76,14 @@ def valor_do_campo(empresa, chave, origem):
 
 
 def var_por_ticker(relatorio):
-    """{ticker: variacao % do preco da acao} a partir das mudancas do relatorio."""
-    out = {}
-    for m in relatorio.get("mudancas", []):
-        if m.get("campo") == "preco_acao" and m.get("var_pct") is not None:
-            out[m["ticker"]] = m["var_pct"]
-    return out
+    """{ticker: variacao % do ultimo pregao}, como a fonte informa.
+
+    NAO e derivada de `mudancas` (preco desta execucao contra o da anterior),
+    como foi ate 12/12/2026: reexecucao no mesmo dia dava "—" para as sete, e
+    um dia de falha somava dois pregoes sob o rotulo "Var. dia". Relatorio sem
+    a chave (anterior a mudanca) da "—", nunca a diferenca entre execucoes.
+    """
+    return dict(relatorio.get("variacao_dia") or {})
 
 
 def bloco_alertas(relatorio):
@@ -167,7 +169,9 @@ def bloco_tabela(data, variacoes):
         "<table style='border-collapse:collapse;width:100%;font-size:13px' role='table'>"
         "<caption style='caption-side:top;text-align:left;font-size:12px;color:#888;"
         "padding-bottom:6px'>Fechamento das 7 majors, ordenado por market cap. "
-        "Mediana do grupo no rodapé, para dar escala aos múltiplos.</caption>"
+        "Mediana do grupo no rodapé, para dar escala aos múltiplos. "
+        "Var. dia: último pregão contra o fechamento anterior, do papel negociado "
+        "em Nova York.</caption>"
         "<thead><tr style='background:#f5f5f5'>"
         f"<th scope='col' style='padding:7px 10px;text-align:left;{BORDA}'>Empresa</th>"
         f"{cab}"
