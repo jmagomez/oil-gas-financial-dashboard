@@ -14,8 +14,13 @@
 # pyproject (E, F, I, UP, B). Com faixa aberta, uma release do ruff pode
 # reprovar um commit que nao tem nada a ver com ela. Atualizar o pino e uma
 # mudanca deliberada, com o diff junto, em vez de surpresa no meio de outro
-# trabalho. 0.17.4 e a versao em que `ruff check .` passa limpo hoje --
-# verificado antes de pinar.
-ruff==0.17.4
-pytest>=9.1.1
-pandas>=2.0
+# trabalho. O pino sobe quando alguem CONFERE, nao quando o Dependabot pede:
+# 0.17.8 foi rodado contra este repositorio antes de entrar aqui --
+# `ruff check .` devolveu "All checks passed!", sem regra nova acendendo.
+# (`ruff format --check` continua reescrevendo arquivos e continua informativo
+# no ci.yml; ver a nota la, nao e gate.)
+ruff==0.17.8
+pytest>=9.2.0
+# pandas: a CI nao tem teto, entao ja instala 3.x. O piso em 2.0 so prometia
+# compatibilidade que ninguem verifica.
+pandas>=3.1.2
