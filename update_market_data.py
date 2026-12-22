@@ -706,6 +706,43 @@ def _agora() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _diagnostico_do_yfinance() -> None:
+    """Compara a versao instalada do yfinance com a candidata, em --dry-run.
+
+    Por que pendurado aqui, e nao num passo novo de workflow: o GitHub App que
+    escreve neste repositorio nao tem a permissao `workflows` e nao pode cria-lo
+    (403, "refusing to allow a GitHub App to create or update workflow"). A
+    entrada `dry_run` de atualiza-mercado.yml ja existe e ja chega aqui como
+    `--dry-run`, entao o diagnostico fica a um disparo manual de distancia sem
+    que nenhum arquivo de workflow mude.
+
+    Por que em --dry-run e nao sempre: `--dry-run` quer dizer "mostre o que
+    mudaria sem gravar", e uma troca de versao da biblioteca de cotacao e
+    exatamente isso. Alem de ser acao humana deliberada -- na rotina agendada o
+    padrao e `dry_run: false` --, o que torna aceitavel o custo de instalar a
+    candidata, alguns minutos.
+
+    Nao roda sob pytest (a suite nao pode depender de rede nem de pip) e pode
+    ser desligado com SEM_DIAGNOSTICO_YFINANCE=1.
+    """
+    if "pytest" in sys.modules or os.environ.get("SEM_DIAGNOSTICO_YFINANCE"):
+        return
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import diagnostico_yfinance
+    except Exception as exc:  # noqa: BLE001
+        print(f"\n[diagnostico do yfinance] indisponivel: {type(exc).__name__}: {exc}")
+        return
+    print()
+    try:
+        diagnostico_yfinance.main()
+    except Exception as exc:  # noqa: BLE001
+        # Diagnostico que derruba a rotina que ele deveria apenas informar seria
+        # pior do que diagnostico nenhum.
+        print(f"[diagnostico do yfinance] falhou: {type(exc).__name__}: "
+              f"{str(exc)[:200]}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem escrever")
@@ -818,6 +855,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.dry_run:
         print("\n--dry-run: arquivo NAO foi escrito.")
+        _diagnostico_do_yfinance()
         return 0
 
     args.json.write_text(novo, encoding="utf-8")
