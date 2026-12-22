@@ -48,6 +48,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -205,12 +206,44 @@ class Relatorio:
 # ---------------------------------------------------------------------------
 # Camada de rede (unico ponto que fala com a internet)
 # ---------------------------------------------------------------------------
+# Tentativas extras quando NENHUM ticker responde na primeira consulta (ver
+# docstring de `busca_cotacoes`). Cada posicao e a espera, em segundos, antes
+# da proxima tentativa -- duas tentativas extras, nao mais: o workflow nao tem
+# timeout proprio, mas esperar minutos a mais por um bloqueio que pode nao ser
+# transitorio tambem tem custo.
+ESPERA_ENTRE_TENTATIVAS_S: tuple[float, ...] = (20.0, 60.0)
+
+
 def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, float | None]]:
     """Busca dados de mercado no Yahoo Finance via yfinance.
 
     Devolve {ticker: {campo: valor|None}}. Ticker ausente do dicionario =
     falha total naquele simbolo. Nao levanta excecao por ticker individual:
     uma indisponibilidade pontual nao pode derrubar a rotina inteira.
+
+    RATE LIMIT DO CRUMB DO YAHOO, medido em producao (dezembro/2026). O
+    yfinance negocia um "crumb" antes de responder qualquer ticker; quando o
+    Yahoo limita essa negociacao (HTTP 429, "Crumb fetch rate-limited"), TODOS
+    os tickers da execucao falham em seguida com 401 "Invalid Crumb" -- nao e
+    falha pontual de simbolo, e falha do passo que precede toda consulta. Os
+    runs #105-#109, #117, #120 e #121 do workflow `atualiza-mercado.yml`
+    cairam assim, intercalados com runs OK minutos ou horas depois -- padrao
+    mais compativel com bloqueio por IP do pool de runners do GitHub Actions
+    (variavel por runner) do que com a taxa de pedido deste script (sao so 7
+    tickers).
+
+    Por isso esta funcao tenta a CONSULTA INTEIRA de novo, com espera, antes
+    de devolver vazio -- mas SEM ilusao sobre o que isso resolve: se o
+    bloqueio for por IP, tentar de novo no MESMO runner (mesmo IP, mesmo
+    processo) nao muda o IP nem o crumb negociado, so gasta
+    `sum(ESPERA_ENTRE_TENTATIVAS_S)` segundos a mais. A segunda tentativa so
+    ajuda na fatia dos casos em que o 429 e transitorio o bastante para passar
+    minutos depois -- e e exatamente por isso que a maioria dos runs vermelhos
+    listados acima tinha um run OK do lado. Quando nao passa, quem recupera o
+    dado e a proxima execucao agendada ou uma reexecucao manual, que ja era a
+    pratica usada (ver runs "Manually run" na mesma janela dos runs
+    vermelhos) -- esta funcao nao substitui isso, so reduz quantas vezes e
+    preciso recorrer a ela.
     """
     try:
         import yfinance  # type: ignore
@@ -219,17 +252,30 @@ def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, float | None]]:
             "yfinance nao instalado. Rode: pip install -r requirements-market.txt"
         ) from None
 
-    saida: dict[str, dict[str, float | None]] = {}
-    for ticker in tickers:
-        try:
-            info = yfinance.Ticker(ticker).info or {}
-        except Exception as exc:  # pragma: no cover - depende da rede
-            print(f"  ! {ticker}: falha ao consultar ({exc.__class__.__name__}: {exc})")
-            continue
-        if not info:  # pragma: no cover - depende da rede
-            print(f"  ! {ticker}: resposta vazia")
-            continue
-        saida[ticker] = extrai_campos(info)
+    def _consulta_uma_vez() -> dict[str, dict[str, float | None]]:
+        saida: dict[str, dict[str, float | None]] = {}
+        for ticker in tickers:
+            try:
+                info = yfinance.Ticker(ticker).info or {}
+            except Exception as exc:  # pragma: no cover - depende da rede
+                print(f"  ! {ticker}: falha ao consultar ({exc.__class__.__name__}: {exc})")
+                continue
+            if not info:  # pragma: no cover - depende da rede
+                print(f"  ! {ticker}: resposta vazia")
+                continue
+            saida[ticker] = extrai_campos(info)
+        return saida
+
+    saida = _consulta_uma_vez()  # pragma: no cover - depende da rede
+    for tentativa, espera in enumerate(ESPERA_ENTRE_TENTATIVAS_S, start=1):  # pragma: no cover - depende da rede
+        if saida:
+            break
+        print(
+            f"  ! nenhum ticker respondeu (possivel rate limit do crumb do Yahoo); "
+            f"nova tentativa em {espera:.0f}s ({tentativa}/{len(ESPERA_ENTRE_TENTATIVAS_S)})"
+        )
+        time.sleep(espera)
+        saida = _consulta_uma_vez()
     return saida
 
 
