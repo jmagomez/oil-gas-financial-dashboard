@@ -1,4 +1,4 @@
-# Dashboard Óleo & Gás — briefing do projeto
+﻿# Dashboard Óleo & Gás — briefing do projeto
 
 ## Objetivo
 
@@ -246,6 +246,8 @@ suficiente sozinha:
   consultado nem gravado, o relatório sai com `adiado` e o workflow **não manda
   e-mail**. `--intradiario` existe para quem quiser o preço do momento de
   propósito; o workflow nunca o usa.
+
+**Rate limit do crumb do Yahoo também derruba o cron, e não é só atraso de fila.** Entre runs recentes do `atualiza-mercado.yml`, #105 a #109, #117, #120 e #121 falharam com `HTTP Error 401: Invalid Crumb` nos sete tickers de uma vez, precedido por `Crumb fetch rate-limited (HTTP 429)` — o Yahoo limitou a negociação do crumb antes de qualquer ticker ser consultado. Runs OK intercalados com os vermelhos (ex.: #118/#119 entre #117 e #120) apontam para bloqueio por IP do pool de runners do GitHub Actions, variável por execução, não para taxa de pedido deste script (são só 7 tickers). `busca_cotacoes` tenta a consulta inteira mais duas vezes, com espera, antes de devolver vazio — mas isso só ajuda na fatia dos casos em que o 429 é transitório o bastante para passar minutos depois NO MESMO runner; quando o bloqueio é por IP, a espera não muda o IP e as tentativas extras só adiam a mesma falha. Reexecução manual (já era a prática: ver runs "Manually run" na mesma janela) continua sendo o jeito real de recuperar um dia perdido.
 
 **Calendário da NYSE (`calendario_nyse.py`, 12/2026).** Por regras de
 observância, não por lista de datas que venceria em silêncio: fim de semana
