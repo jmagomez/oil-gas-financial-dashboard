@@ -134,6 +134,9 @@ LINHAS = {
     "depreciacao": ["Reconciled Depreciation", "Depreciation And Amortization"],
     "fco": ["Operating Cash Flow", "Total Cash From Operating Activities"],
     "capex": ["Capital Expenditure", "Capital Expenditures"],
+    # So para conferir a DEFINICAO do EBITDA da fonte. Ver `ebitda_contabil`.
+    "lair": ["Pretax Income"],
+    "juros": ["Interest Expense", "Interest Expense Non Operating"],
     # Atividades de financiamento. Saem negativas da fonte; o JSON guarda o
     # valor distribuido (positivo). Ver CAMPOS_DISTRIBUICAO.
     "dividendos": ["Cash Dividends Paid", "Common Stock Dividend Paid"],
@@ -538,6 +541,28 @@ def coleta_bruto(income, cashflow, balance) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 # Traducao para o formato do JSON (funcao pura)
 # ---------------------------------------------------------------------------
+def ebitda_contabil(linhas: dict[str, Any]) -> float | None:
+    """LAIR + juros + depreciacao: a definicao da serie, com impairment deduzido."""
+    partes = [linhas.get(c) for c in ("lair", "juros", "depreciacao")]
+    if any(p is None for p in partes):
+        return None
+    return partes[0] + abs(partes[1]) + abs(partes[2])
+
+
+def explica_ebitda(da_fonte: float | None, linhas: dict[str, Any]) -> str | None:
+    """Motivo, se o EBITDA da fonte nao segue a definicao da serie.
+
+    Caso real, BP no 3T26: a fonte dava 14.086 em novembro e 18.431 em dezembro. O
+    6-K fecha os dois: LAIR 8.613 + juros 1.120 + D&A 4.353 = 14.086, e a diferenca
+    sao os 4.345 de impairment, que a fonte passou a somar de volta.
+    """
+    contabil = ebitda_contabil(linhas)
+    if da_fonte is None or not contabil or abs(da_fonte - contabil) / abs(contabil) <= 0.05:
+        return None
+    return (f"EBITDA da fonte {da_fonte:.0f} vs LAIR + juros + D&A {contabil:.0f}: "
+            "provavel impairment somado de volta")
+
+
 def monta_trimestre(bruto: dict[str, Any], ttm: dict[str, float] | None = None) -> dict[str, Any]:
     """Converte as linhas das demonstracoes nos campos do nosso JSON."""
     L = bruto["linhas"]
@@ -726,9 +751,11 @@ def aplica_fundamentos(
                 if None in (antes, depois) or not antes:
                     continue
                 if abs(depois - antes) / abs(antes) > 0.05:
+                    motivo = f"curado {antes} vs fonte {depois} (>5%)"
+                    causa = explica_ebitda(depois, bruto["linhas"]) if campo == "ebitda" else None
                     rel.divergencias.append({
                         "ticker": ticker, "campo": campo, "curado": antes, "fonte": depois,
-                        "motivo": f"curado {antes} vs fonte {depois} (>5%)",
+                        "motivo": f"{motivo}; {causa}" if causa else motivo,
                     })
             rel.sem_novidade.append({"ticker": ticker, "trimestre": atual["trimestre"]})
             continue
@@ -750,6 +777,16 @@ def aplica_fundamentos(
         if novo.get("receita") is None or novo.get("lucro_liquido") is None:
             rel.falhas.append({"ticker": ticker, "detalhe": "receita ou lucro ausentes; trimestre descartado"})
             continue
+
+        # O numero entra, mas o relatorio avisa: outra definicao de EBITDA na serie
+        # distorce EV/EBITDA e a base de 12 meses sem quebrar nenhuma checagem.
+        causa = explica_ebitda(novo.get("ebitda"), bruto["linhas"])
+        if causa:
+            rel.divergencias.append({
+                "ticker": ticker, "campo": "ebitda", "fonte": novo["ebitda"],
+                "curado": round(ebitda_contabil(bruto["linhas"])),
+                "motivo": f"{causa}; conferir com o release antes de confiar no trimestre {rotulo}",
+            })
 
         # Producao nao sai de demonstracao financeira: preserva e marca.
         novo["producao_kboed"] = atual.get("producao_kboed")
