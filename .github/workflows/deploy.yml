@@ -22,7 +22,7 @@ on:
   # proximo push humano -- o site servia precos de dias atras sem aviso.
   # Sob workflow_run, o checkout pega a ponta da main: o commit da coleta.
   workflow_run:
-    workflows: ["Atualiza dados de mercado", "Atualiza fundamentos"]
+    workflows: ["Atualiza dados de mercado", "Atualiza fundamentos", "Build dashboard*"]
     types: [completed]
     branches: [main]
 
