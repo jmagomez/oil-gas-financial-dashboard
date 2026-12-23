@@ -187,6 +187,34 @@ def _comparar(inst: dict, cand: dict) -> tuple[list[str], list[str]]:
     return sumidas, escala
 
 
+def lacunas_da_medicao(inst: dict, cand: dict) -> list[str]:
+    """O que NAO foi medido. Qualquer item aqui impede aprovar.
+
+    Sem isto, as duas versoes falhando na rede nao geravam chave sumida nem troca
+    de escala, e a conclusao saia "as duas camadas batem" sem medicao nenhuma.
+    """
+    faltas = []
+    for nome, lado in (("instalada", inst), ("candidata", cand)):
+        for ticker in TICKERS:
+            r = lado.get("info", {}).get(ticker) or {"erro": "sem medicao"}
+            if "erro" in r:
+                faltas.append(f"{nome} {ticker}: {r['erro']}")
+            elif all(r.get(c) is None for c in CHAVES):
+                faltas.append(f"{nome} {ticker}: .info veio sem nenhuma das chaves")
+    return faltas
+
+
+def _concluir(linhas: list[str]) -> None:
+    """Imprime a conclusao e a copia para o Step Summary, a 1a tela da execucao."""
+    _cabecalho("CONCLUSAO")
+    texto = "\n".join(linhas)
+    print(texto)
+    destino = os.environ.get("GITHUB_STEP_SUMMARY")
+    if destino:
+        with open(destino, "a", encoding="utf-8") as fh:
+            fh.write(f"\n## Diagnostico do yfinance - conclusao\n\n```\n{texto}\n```\n")
+
+
 def main() -> int:
     versao = os.environ.get("YFINANCE_CANDIDATA", CANDIDATA_PADRAO)
     _cabecalho(f"yfinance: instalada vs candidata {versao}")
@@ -204,31 +232,30 @@ def main() -> int:
         print(f"    erro: {e}")
     print()
 
-    if not candidata.get("versao"):
-        print("  Sem a candidata instalada nao ha comparacao. Nada a concluir.")
+    de, para = instalada.get("versao"), candidata.get("versao")
+    if not para:
+        _concluir(["INCONCLUSIVO: a candidata nao foi sondada.",
+                   *(f"  - {e}" for e in candidata.get("erros", []))])
         return 1
+    if de == para:
+        _concluir([f"NADA A COMPARAR: instalada e candidata sao a mesma {para}."])
+        return 0
 
     sumidas, escala = _comparar(instalada, candidata)
-
-    _cabecalho("CONCLUSAO")
-    if escala:
-        print("  TROCA DE ESCALA detectada -- e este e o modo de falha que NAO")
-        print("  levanta excecao e muda numero publicado:")
-        for e in escala:
-            print(f"    - {e}")
-        print("  Antes de subir o teto, conferir `normaliza_yield`: ela ja trata")
-        print("  fracao e percentual, mas a deteccao depende da faixa observada.")
-    if sumidas:
-        print(f"  CHAVES AUSENTES na candidata: {sumidas}")
-        print("  Campo que some vira None e sai do painel -- visivel, mas sem causa")
-        print("  aparente para quem so olha o grafico.")
-    if not escala and not sumidas:
-        print(f"  As duas camadas batem: nenhuma das {len(CHAVES)} chaves sumiu e")
-        print("  nenhum campo de yield mudou de ordem de grandeza, nos dois")
-        print("  tickers. Cole esta saida no PR #70 -- e a evidencia que falta.")
-        return 0
-    print(f"  NAO subir para {versao} sem tratar o que esta acima.")
-    return 1
+    lacunas = lacunas_da_medicao(instalada, candidata)
+    titulo = f"yfinance {de} -> {para}, tickers {', '.join(TICKERS)}"
+    if lacunas:
+        _concluir([titulo, "INCONCLUSIVO: medicao incompleta, nao serve para aprovar o bump.",
+                   *(f"  - {item}" for item in lacunas)])
+        return 1
+    if escala or sumidas:
+        _concluir([titulo, "NAO subir o teto sem tratar:",
+                   *(f"  - troca de escala em {e} (conferir normaliza_yield)" for e in escala),
+                   *(f"  - chave ausente na candidata: {c}" for c in sumidas)])
+        return 1
+    _concluir([titulo, f"APROVADO: nenhuma das {len(CHAVES)} chaves sumiu e nenhum campo de",
+               "yield mudou de ordem de grandeza."])
+    return 0
 
 
 if __name__ == "__main__":

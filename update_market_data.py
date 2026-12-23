@@ -756,6 +756,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="consulta mesmo que o fechamento do ultimo pregao ja esteja no arquivo")
     args = parser.parse_args(argv)
 
+    if args.dry_run:
+        # Antes de tudo, e nao no fim: com o pregao aberto, ou sem mudanca desde a
+        # ultima carga, a rotina retorna cedo e o diagnostico nunca rodava.
+        _diagnostico_do_yfinance()
+
     agora = _agora()
     bruto = args.json.read_text(encoding="utf-8")
     dados = json.loads(bruto)
@@ -855,7 +860,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.dry_run:
         print("\n--dry-run: arquivo NAO foi escrito.")
-        _diagnostico_do_yfinance()
         return 0
 
     args.json.write_text(novo, encoding="utf-8")
