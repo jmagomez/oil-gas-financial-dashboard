@@ -67,9 +67,9 @@
     if(!labels.length){
       labels = (sets[0].data || []).map(function(_, i){ return 'Item ' + (i + 1); });
     }
-    var h = '<table><caption>Equivalente em tabela dos dados do grafico</caption>'
+    var h = '<table><caption>Equivalente em tabela dos dados do gráfico</caption>'
           + '<thead><tr><th scope="col">Categoria</th>';
-    sets.forEach(function(s){ h += '<th scope="col">' + esc(s.label || 'Serie') + '</th>'; });
+    sets.forEach(function(s){ h += '<th scope="col">' + esc(s.label || 'Série') + '</th>'; });
     h += '</tr></thead><tbody>';
     labels.forEach(function(l, i){
       h += '<tr><th scope="row">' + esc(l) + '</th>';
@@ -86,7 +86,7 @@
     if(!c || !c.parentElement) return;
     c.setAttribute('role','img');
     var rot = rotuloDoCanvas(c);
-    if(rot) c.setAttribute('aria-label', rot + '. Equivalente em tabela logo apos o grafico.');
+    if(rot) c.setAttribute('aria-label', rot + '. Equivalente em tabela logo após o gráfico.');
     var alvo = c.parentElement.querySelector('[data-chart-table]');
     if(!alvo){
       alvo = document.createElement('div');
@@ -143,8 +143,8 @@
     if(t && !t.querySelector('caption')){
       var cap = document.createElement('caption');
       cap.className = 'sr-only';
-      cap.textContent = 'Indicadores primarios e derivados por empresa no periodo selecionado. '
-                      + 'Use Tab para percorrer os cabecalhos e Enter para ordenar.';
+      cap.textContent = 'Indicadores primários e derivados por empresa no período selecionado. '
+                      + 'Use Tab para percorrer os cabeçalhos e Enter para ordenar.';
       t.insertBefore(cap, t.firstChild);
     }
     var h = document.getElementById('tblHeat');
@@ -152,7 +152,7 @@
       var cap2 = document.createElement('caption');
       cap2.className = 'sr-only';
       cap2.textContent = 'Mapa de calor comparativo entre empresas. A intensidade da cor '
-                       + 'acompanha o valor; os numeros estao em cada celula.';
+                       + 'acompanha o valor; os números estão em cada célula.';
       h.insertBefore(cap2, h.firstChild);
     }
   }
@@ -166,7 +166,7 @@
     var a = document.createElement('a');
     a.className = 'skip-link';
     a.href = '#' + main.id;
-    a.textContent = 'Pular para o conteudo';
+    a.textContent = 'Pular para o conteúdo';
     document.body.insertBefore(a, document.body.firstChild);
   }
 
@@ -216,8 +216,8 @@
     if(!sel || !aviso) return;
     var c = coberturaHistorico(sel.value);
     if(c && c.tem > 0 && c.tem / c.total < LIMIAR_PARCIAL){
-      aviso.textContent = 'Serie parcial: ' + c.tem + ' de ' + c.total
-        + ' pontos. Producao nao vem das demonstracoes financeiras, e sim dos '
+      aviso.textContent = 'Série parcial: ' + c.tem + ' de ' + c.total
+        + ' pontos. Produção não vem das demonstrações financeiras, e sim dos '
         + 'releases; os trimestres preenchidos automaticamente ficam sem esse dado.';
       aviso.hidden = false;
     } else {
@@ -236,7 +236,7 @@
       if(opt.dataset.rotuloBase === undefined) opt.dataset.rotuloBase = opt.textContent;
       var base = opt.dataset.rotuloBase;
       if(c.tem === 0){
-        opt.textContent = base + ' — sem historico';
+        opt.textContent = base + ' — sem histórico';
         opt.disabled = true;
       } else if(c.tem / c.total < LIMIAR_PARCIAL){
         opt.textContent = base + ' — parcial: ' + c.tem + ' de ' + c.total;
@@ -252,7 +252,7 @@
         atualizaAvisoCobertura();
         var c = coberturaHistorico(sel.value);
         if(c && c.tem > 0 && c.tem / c.total < LIMIAR_PARCIAL){
-          window.anunciar('Serie parcial: ' + c.tem + ' de ' + c.total + ' pontos.');
+          window.anunciar('Série parcial: ' + c.tem + ' de ' + c.total + ' pontos.');
         }
       });
     }
