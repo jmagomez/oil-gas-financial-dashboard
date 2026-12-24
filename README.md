@@ -155,9 +155,9 @@ A seção aparece sozinha quando ao menos uma empresa tem a lista `historico` pr
 
 ```json
 "historico": [
-  {"periodo":"2026-Q1","receita":83160,"lucro_liquido":4470,"ebitda":12060,
-   "fluxo_caixa_operacional":8710,"fcf":2240,"capex":-6470,
-   "divida_liquida":39230,"producao_kboed":4590}
+  {"periodo":"2026-Q1","receita":83161,"lucro_liquido":4183,"ebitda":14033,
+   "fluxo_caixa_operacional":8705,"fcf":2235,"capex":-6470,
+   "divida_liquida":39226,"producao_kboed":4590}
 ]
 ```
 
