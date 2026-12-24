@@ -17,7 +17,7 @@
    "Correção de curadoria (23/12/2026), contra os documentos das empresas: ExxonMobil 1T26 (lucro 4.470 → 4.183; EBITDA 12.060 → 14.033) e Chevron 1T26 (lucro 2.290 → 2.210; EBITDA 9.050 → 10.099) vinham de um agregador e não fechavam com os 9M26 do 8-K e do 10-Q; Equinor 1T26 usava receita com outras receitas (27.843 → 27.816), linha diferente da dos demais trimestres; TotalEnergies 3T26 somava ao capex os 114 negativos de alienações (4.563 → 4.449, a linha da DFC).",
    "ROE/ROA marcados como 'calculado' foram derivados (lucro líquido / patrimônio ou ativos médios) a partir de dados padronizados, não são números oficiais divulgados pelas empresas.",
    "Dividend yield da Petrobras: 5,34% confirmado em fonte independente (stockanalysis.com, base trailing) em nova verificação. Outras fontes divergem bastante (Digrin 6,01% forward; Stock Events 5,83%; Morningstar 9,34% trailing) por diferenças de metodologia (forward vs. trailing, classe de ação PBR vs. PBR.A) e pela política de dividendos variável da Petrobras (inclui proventos extraordinários). Tratar como uma faixa de referência (~5% a ~9%), não um número único preciso.",
-   "Market Cap, P/E, Dividend Yield e Preço são 'snapshot' de mercado em 22/12/2026, iguais para as colunas do ano fiscal e do trimestre. O EV/EBITDA NÃO é snapshot: é derivado (EV ÷ EBITDA de 12 meses), combina o market cap desse snapshot com a dívida líquida e o EBITDA de cada período, e por isso difere entre as duas colunas.",
+   "Market Cap, P/E, Dividend Yield e Preço são 'snapshot' de mercado em 23/12/2026, iguais para as colunas do ano fiscal e do trimestre. O EV/EBITDA NÃO é snapshot: é derivado (EV ÷ EBITDA de 12 meses), combina o market cap desse snapshot com a dívida líquida e o EBITDA de cada período, e por isso difere entre as duas colunas.",
    "Indicadores derivados (margem EBITDA, ND/EBITDA, conversão de FCF, capex/FCO, receita e EBITDA por boe, EV, EV por boe/d, FCF yield, cobertura de dividendos pelo FCF e run-rate trimestral) são calculados por build_dashboard.py a partir dos campos primários — não são números reportados pelas empresas. Fórmulas no README.",
    "Para comparar o trimestre com o ano fiscal, o dashboard usa base de 12 meses: soma dos quatro últimos trimestres (TTM) quando a janela está completa. O trimestre × 4 só entra como fallback explícito, quando falta trimestre na janela, e o campo 'base_12m' de cada indicador registra qual base alimentou o número: 'ttm', 'x4' ou 'fy'. A distinção não é cosmética: medido nos dados do 2T26, trimestre de pico, a anualização × 4 superestimava o FCF yield entre 54% e 176% e subestimava a alavancagem (ND/EBITDA) entre 8% e 40% — sempre na direção que faz a empresa parecer melhor.",
    "Produção da Equinor em FY2025: 2.137 mboe/d, do release do 4T25 e ano de 2025 da própria Equinor (total equity liquids and gas production). Até 11/2026 a fonte padronizada não trazia o número e os indicadores por boe do ano usavam a produção do trimestre como proxy.",
@@ -28,8 +28,8 @@
    "Correção (12/2026) — dividend yield de BP, Shell e Petrobras. Substitui a nota anterior sobre o yield da Petrobras (5,34% 'confirmado'), que descrevia um valor preso na rotina desde 20/07/2026, não uma confirmação. O Yahoo calcula o yield dividindo o dividendo da ação ordinária, na moeda local, pelo preço do ADS: BP (ADS = 6 ordinárias) vinha ~0,77% em vez de ~4,5%; Shell (ADS = 2) ~1,6% em vez de ~3,1%; Petrobras (ADS = 2, dividendo em BRL) ~23% em vez de ~6%. A rotina de mercado cruza o yield da fonte com os dividendos pagos em 12 meses ÷ market cap e, quando divergem em mais de 35%, descarta o da fonte e deixa o campo de mercado VAZIO para essas três empresas (até 12/12/2026 gravava ali o de caixa, o que misturava duas definições na mesma coluna). O yield de caixa, que existe para as sete, é o usado nos cartões, no e-mail, no gráfico de yields e no radar. Petrobras: ~6% pelo pago em 12 meses, ~9% pelo declarado — duas definições legítimas; o dashboard usa o pago, como nas demais."
   ],
   "versao_dados": "1.2",
-  "atualizado_em": "2026-12-22",
-  "pregao_mercado": "2026-12-22",
+  "atualizado_em": "2026-12-24",
+  "pregao_mercado": "2026-12-23",
   "schema_historico": "Cada empresa aceita uma lista opcional 'historico' com um objeto por período anual: {\"periodo\":\"FY2021\",\"receita\":0,\"lucro_liquido\":0,\"ebitda\":0,\"fluxo_caixa_operacional\":0,\"fcf\":0,\"capex\":0,\"divida_liquida\":0,\"producao_kboed\":0}. Campos ausentes viram null. Quando ao menos uma empresa tiver histórico preenchido, a seção 'Séries históricas' do dashboard aparece automaticamente."
  },
  "empresas": [
@@ -67,12 +67,12 @@
      "producao_defasada": false,
      "producao_usada_kboed": 4740,
      "dias_periodo": 365,
-     "ev": 687346,
+     "ev": 689427,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 11.55,
-     "ev_por_boed_usd": 145010.0,
-     "fcf_yield_pct": 3.65,
-     "dividendos_estimados": 17087.0,
+     "ev_ebitda_x": 11.58,
+     "ev_por_boed_usd": 145449.0,
+     "fcf_yield_pct": 3.64,
+     "dividendos_estimados": 16883.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
      "captura_brent_pct": null,
@@ -81,7 +81,7 @@
      "shareholder_yield_pct": null,
      "distribuicao_fco_pct": null,
      "recompras_12m": null,
-     "cobertura_dividendo_x": 1.38
+     "cobertura_dividendo_x": 1.4
     },
     "margem_liquida_fonte_pct": 9.19
    },
@@ -124,18 +124,18 @@
      "producao_defasada": false,
      "producao_usada_kboed": 4496,
      "dias_periodo": 92,
-     "ev": 676078,
+     "ev": 678159,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 7.82,
-     "ev_por_boed_usd": 150373.0,
-     "fcf_yield_pct": 6.64,
+     "ev_ebitda_x": 7.84,
+     "ev_por_boed_usd": 150836.0,
+     "fcf_yield_pct": 6.62,
      "dividendos_estimados": 17263,
      "concentracao_recompras_pct": 26.0,
      "brent_medio_usd": 96.33,
      "captura_brent_pct": 88.0,
      "base_dividendo": "caixa_12m",
-     "dividend_yield_caixa_pct": 2.67,
-     "shareholder_yield_pct": 5.83,
+     "dividend_yield_caixa_pct": 2.66,
+     "shareholder_yield_pct": 5.81,
      "distribuicao_fco_pct": 53.48,
      "recompras_12m": 20489,
      "cobertura_dividendo_x": 2.49
@@ -143,10 +143,10 @@
     "margem_liquida_fonte_pct": 13.95
    },
    "mercado": {
-    "market_cap": 647250,
-    "pe": 15.73,
-    "dividend_yield_pct": 2.64,
-    "preco_acao": 158.67
+    "market_cap": 649331,
+    "pe": 16.1,
+    "dividend_yield_pct": 2.6,
+    "preco_acao": 159.18
    },
    "historico": [
     {
@@ -363,12 +363,12 @@
      "producao_defasada": false,
      "producao_usada_kboed": 3720,
      "dias_periodo": 365,
-     "ev": 446614,
+     "ev": 447023,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 12.24,
-     "ev_por_boed_usd": 120058.0,
+     "ev_ebitda_x": 12.25,
+     "ev_por_boed_usd": 120167.0,
      "fcf_yield_pct": 4.08,
-     "dividendos_estimados": 14022.0,
+     "dividendos_estimados": 13751.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
      "captura_brent_pct": null,
@@ -377,7 +377,7 @@
      "shareholder_yield_pct": null,
      "distribuicao_fco_pct": null,
      "recompras_12m": null,
-     "cobertura_dividendo_x": 1.18
+     "cobertura_dividendo_x": 1.21
     },
     "margem_liquida_fonte_pct": 6.77
    },
@@ -420,10 +420,10 @@
      "producao_defasada": false,
      "producao_usada_kboed": 3980,
      "dias_periodo": 92,
-     "ev": 432807,
+     "ev": 433216,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 6.71,
-     "ev_por_boed_usd": 108745.0,
+     "ev_ebitda_x": 6.72,
+     "ev_por_boed_usd": 108848.0,
      "fcf_yield_pct": 8.38,
      "dividendos_estimados": 13916,
      "concentracao_recompras_pct": 27.0,
@@ -431,7 +431,7 @@
      "captura_brent_pct": 65.0,
      "base_dividendo": "caixa_12m",
      "dividend_yield_caixa_pct": 3.42,
-     "shareholder_yield_pct": 6.15,
+     "shareholder_yield_pct": 6.14,
      "distribuicao_fco_pct": 48.11,
      "recompras_12m": 11075,
      "cobertura_dividendo_x": 2.45
@@ -439,10 +439,10 @@
     "margem_liquida_fonte_pct": 15.21
    },
    "mercado": {
-    "market_cap": 406427,
-    "pe": 15.29,
-    "dividend_yield_pct": 3.45,
-    "preco_acao": 208.29
+    "market_cap": 406836,
+    "pe": 15.01,
+    "dividend_yield_pct": 3.38,
+    "preco_acao": 208.5
    },
    "historico": [
     {
@@ -616,7 +616,7 @@
     "Geração de caixa": 100.0,
     "Solidez": 51.9,
     "Valuation": 18.8,
-    "Retorno ao acionista": 13.0,
+    "Retorno ao acionista": 12.8,
     "Escala": 77.9
    }
   },
@@ -654,10 +654,10 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2800,
      "dias_periodo": 365,
-     "ev": 320075,
+     "ev": 319963,
      "ev_inclui_nao_controladores": true,
      "ev_ebitda_x": 6.05,
-     "ev_por_boed_usd": 114312.0,
+     "ev_por_boed_usd": 114272.0,
      "fcf_yield_pct": 8.76,
      "dividendos_estimados": 0.0,
      "concentracao_recompras_pct": null,
@@ -711,10 +711,10 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2574,
      "dias_periodo": 92,
-     "ev": 313863,
+     "ev": 313751,
      "ev_inclui_nao_controladores": true,
      "ev_ebitda_x": 4.06,
-     "ev_por_boed_usd": 121936.0,
+     "ev_por_boed_usd": 121892.0,
      "fcf_yield_pct": 13.68,
      "dividendos_estimados": 8485,
      "concentracao_recompras_pct": 27.0,
@@ -730,10 +730,10 @@
     "margem_liquida_fonte_pct": 12.99
    },
    "mercado": {
-    "market_cap": 273135,
+    "market_cap": 273023,
     "pe": 8.46,
     "dividend_yield_pct": null,
-    "preco_acao": 97.51
+    "preco_acao": 97.47
    },
    "historico": [
     {
@@ -905,8 +905,8 @@
     "Rentabilidade": 21.8,
     "Geração de caixa": 99.2,
     "Solidez": 57.3,
-    "Valuation": 63.6,
-    "Retorno ao acionista": 79.4,
+    "Valuation": 63.5,
+    "Retorno ao acionista": 76.7,
     "Escala": 17.5
    }
   },
@@ -944,11 +944,11 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2310,
      "dias_periodo": 365,
-     "ev": 168446,
+     "ev": 167596,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 5.97,
-     "ev_por_boed_usd": 72920.0,
-     "fcf_yield_pct": 10.09,
+     "ev_ebitda_x": 5.94,
+     "ev_por_boed_usd": 72552.0,
+     "fcf_yield_pct": 10.17,
      "dividendos_estimados": 0.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
@@ -1001,18 +1001,18 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2220,
      "dias_periodo": 92,
-     "ev": 155666,
+     "ev": 154816,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 3.54,
-     "ev_por_boed_usd": 70120.0,
-     "fcf_yield_pct": 20.95,
+     "ev_ebitda_x": 3.52,
+     "ev_por_boed_usd": 69737.0,
+     "fcf_yield_pct": 21.11,
      "dividendos_estimados": 5201,
      "concentracao_recompras_pct": 60.0,
      "brent_medio_usd": 96.33,
      "captura_brent_pct": 80.0,
      "base_dividendo": "caixa_12m",
-     "dividend_yield_caixa_pct": 4.66,
-     "shareholder_yield_pct": 5.9,
+     "dividend_yield_caixa_pct": 4.69,
+     "shareholder_yield_pct": 5.94,
      "distribuicao_fco_pct": 18.23,
      "recompras_12m": 1388,
      "cobertura_dividendo_x": 4.5
@@ -1020,10 +1020,10 @@
     "margem_liquida_fonte_pct": 6.87
    },
    "mercado": {
-    "market_cap": 111683,
-    "pe": 12.79,
+    "market_cap": 110833,
+    "pe": 12.47,
     "dividend_yield_pct": null,
-    "preco_acao": 43.36
+    "preco_acao": 43.03
    },
    "historico": [
     {
@@ -1200,8 +1200,8 @@
     "Rentabilidade": 0.0,
     "Geração de caixa": 81.3,
     "Solidez": 26.7,
-    "Valuation": 72.4,
-    "Retorno ao acionista": 2.8,
+    "Valuation": 72.6,
+    "Retorno ao acionista": 5.0,
     "Escala": 2.3
    }
   },
@@ -1239,12 +1239,12 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2137,
      "dias_periodo": 365,
-     "ev": 103896,
+     "ev": 102857,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 2.75,
-     "ev_por_boed_usd": 48618.0,
-     "fcf_yield_pct": 6.5,
-     "dividendos_estimados": 3760.0,
+     "ev_ebitda_x": 2.72,
+     "ev_por_boed_usd": 48131.0,
+     "fcf_yield_pct": 6.58,
+     "dividendos_estimados": 3645.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
      "captura_brent_pct": null,
@@ -1253,7 +1253,7 @@
      "shareholder_yield_pct": null,
      "distribuicao_fco_pct": null,
      "recompras_12m": null,
-     "cobertura_dividendo_x": 1.59
+     "cobertura_dividendo_x": 1.64
     },
     "margem_liquida_fonte_pct": 4.75
    },
@@ -1296,18 +1296,18 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2166,
      "dias_periodo": 92,
-     "ev": 97683,
+     "ev": 96644,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 1.91,
-     "ev_por_boed_usd": 45098.0,
-     "fcf_yield_pct": 12.32,
+     "ev_ebitda_x": 1.89,
+     "ev_por_boed_usd": 44619.0,
+     "fcf_yield_pct": 12.46,
      "dividendos_estimados": 3747,
      "concentracao_recompras_pct": 81.0,
      "brent_medio_usd": 96.33,
      "captura_brent_pct": 96.0,
      "base_dividendo": "caixa_12m",
-     "dividend_yield_caixa_pct": 4.08,
-     "shareholder_yield_pct": 8.3,
+     "dividend_yield_caixa_pct": 4.12,
+     "shareholder_yield_pct": 8.39,
      "distribuicao_fco_pct": 31.34,
      "recompras_12m": 3880,
      "cobertura_dividendo_x": 3.02
@@ -1315,10 +1315,10 @@
     "margem_liquida_fonte_pct": 7.7
    },
    "mercado": {
-    "market_cap": 91935,
-    "pe": 8.07,
-    "dividend_yield_pct": 4.09,
-    "preco_acao": 38.92
+    "market_cap": 90896,
+    "pe": 7.82,
+    "dividend_yield_pct": 4.01,
+    "preco_acao": 38.48
    },
    "historico": [
     {
@@ -1534,12 +1534,12 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2530,
      "dias_periodo": 365,
-     "ev": 219527,
+     "ev": 219244,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 6.31,
-     "ev_por_boed_usd": 86770.0,
-     "fcf_yield_pct": 5.65,
-     "dividendos_estimados": 8978.0,
+     "ev_ebitda_x": 6.3,
+     "ev_por_boed_usd": 86658.0,
+     "fcf_yield_pct": 5.66,
+     "dividendos_estimados": 8854.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
      "captura_brent_pct": null,
@@ -1548,7 +1548,7 @@
      "shareholder_yield_pct": null,
      "distribuicao_fco_pct": null,
      "recompras_12m": null,
-     "cobertura_dividendo_x": 1.16
+     "cobertura_dividendo_x": 1.17
     },
     "margem_liquida_fonte_pct": 7.33
    },
@@ -1591,18 +1591,18 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2474,
      "dias_periodo": 92,
-     "ev": 213436,
+     "ev": 213153,
      "ev_inclui_nao_controladores": true,
      "ev_ebitda_x": 3.92,
-     "ev_por_boed_usd": 86272.0,
-     "fcf_yield_pct": 12.3,
+     "ev_por_boed_usd": 86157.0,
+     "fcf_yield_pct": 12.32,
      "dividendos_estimados": 8532,
      "concentracao_recompras_pct": 29.0,
      "brent_medio_usd": 96.33,
      "captura_brent_pct": 90.0,
      "base_dividendo": "caixa_12m",
      "dividend_yield_caixa_pct": 4.64,
-     "shareholder_yield_pct": 7.52,
+     "shareholder_yield_pct": 7.53,
      "distribuicao_fco_pct": 34.51,
      "recompras_12m": 5299,
      "cobertura_dividendo_x": 2.65
@@ -1610,10 +1610,10 @@
     "margem_liquida_fonte_pct": 13.36
    },
    "mercado": {
-    "market_cap": 183980,
-    "pe": 8.65,
-    "dividend_yield_pct": 4.88,
-    "preco_acao": 84.38
+    "market_cap": 183697,
+    "pe": 8.29,
+    "dividend_yield_pct": 4.82,
+    "preco_acao": 84.25
    },
    "historico": [
     {
@@ -1785,8 +1785,8 @@
     "Rentabilidade": 33.7,
     "Geração de caixa": 47.4,
     "Solidez": 51.1,
-    "Valuation": 66.0,
-    "Retorno ao acionista": 68.4,
+    "Valuation": 65.9,
+    "Retorno ao acionista": 66.7,
     "Escala": 13.2
    }
   },
@@ -1824,11 +1824,11 @@
      "producao_defasada": false,
      "producao_usada_kboed": 2990,
      "dias_periodo": 365,
-     "ev": 167771,
+     "ev": 166288,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 4.5,
-     "ev_por_boed_usd": 56111.0,
-     "fcf_yield_pct": 15.37,
+     "ev_ebitda_x": 4.46,
+     "ev_por_boed_usd": 55615.0,
+     "fcf_yield_pct": 15.58,
      "dividendos_estimados": 0.0,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 69.1,
@@ -1881,18 +1881,18 @@
      "producao_defasada": false,
      "producao_usada_kboed": 3512,
      "dias_periodo": 92,
-     "ev": 164908,
+     "ev": 163425,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 2.95,
-     "ev_por_boed_usd": 46956.0,
-     "fcf_yield_pct": 20.39,
+     "ev_ebitda_x": 2.92,
+     "ev_por_boed_usd": 46533.0,
+     "fcf_yield_pct": 20.67,
      "dividendos_estimados": 6796,
      "concentracao_recompras_pct": null,
      "brent_medio_usd": 96.33,
      "captura_brent_pct": null,
      "base_dividendo": "caixa_12m",
-     "dividend_yield_caixa_pct": 6.36,
-     "shareholder_yield_pct": 6.36,
+     "dividend_yield_caixa_pct": 6.45,
+     "shareholder_yield_pct": 6.45,
      "distribuicao_fco_pct": 15.86,
      "recompras_12m": 0,
      "cobertura_dividendo_x": 3.21
@@ -1900,10 +1900,10 @@
     "margem_liquida_fonte_pct": 23.47
    },
    "mercado": {
-    "market_cap": 106848,
-    "pe": 3.97,
+    "market_cap": 105365,
+    "pe": 3.91,
     "dividend_yield_pct": null,
-    "preco_acao": 16.58
+    "preco_acao": 16.35
    },
    "historico": [
     {
@@ -2086,8 +2086,8 @@
     "Rentabilidade": 100.0,
     "Geração de caixa": 95.1,
     "Solidez": 0.0,
-    "Valuation": 82.4,
-    "Retorno ao acionista": 21.5,
+    "Valuation": 82.7,
+    "Retorno ao acionista": 24.8,
     "Escala": 57.8
    }
   }
