@@ -14,6 +14,7 @@
    "Dívida líquida em UMA definição para as sete e para todos os períodos: dívida bruta com arrendamentos menos caixa e aplicações de curto prazo (Yahoo; Petrobras pela CVM). Não é o número que cada empresa destaca — a BP divulga 13.870 no 3T26, sem arrendamentos e sem híbridos; aqui são 26.563 — e é por isso que compara. O ano fiscal usa o saldo do 4T do mesmo ano. Até 11/2026 o FY2025 de BP e Shell vinha na metodologia própria de cada uma e o da BP era 22.200 contra 35.815 do 4T25 da série.",
    "BP FY2025: lucro líquido atribuível aos acionistas próximo de zero (US$ 55 milhões) por itens não-recorrentes; margem líquida quase nula no ano.",
    "Correção de curadoria (11/2026): Equinor e TotalEnergies apareciam em caixa líquido no FY2025 (−11.888 e −31.499) e no 1T26 (−4.209 e −34.142). Era sinal trocado — convenção 'Net Cash (Debt)' de agregador; a TotalEnergies reporta gearing de 15% no fim de 2025, e a série do Yahoo tem +32.907 no 4T25 e +30.991 no 2T26. O FY passou ao saldo do 4T25 e o 1T26 de seis empresas (curado à mão, com definições misturadas: o da BP era o número dela, 25.300) foi anulado para a coleta repreencher na definição única. O build agora acusa troca de sinal grande entre trimestres.",
+   "Correção de curadoria (23/12/2026), contra os documentos das empresas: ExxonMobil 1T26 (lucro 4.470 → 4.183; EBITDA 12.060 → 14.033) e Chevron 1T26 (lucro 2.290 → 2.210; EBITDA 9.050 → 10.099) vinham de um agregador e não fechavam com os 9M26 do 8-K e do 10-Q; Equinor 1T26 usava receita com outras receitas (27.843 → 27.816), linha diferente da dos demais trimestres; TotalEnergies 3T26 somava ao capex os 114 negativos de alienações (4.563 → 4.449, a linha da DFC).",
    "ROE/ROA marcados como 'calculado' foram derivados (lucro líquido / patrimônio ou ativos médios) a partir de dados padronizados, não são números oficiais divulgados pelas empresas.",
    "Dividend yield da Petrobras: 5,34% confirmado em fonte independente (stockanalysis.com, base trailing) em nova verificação. Outras fontes divergem bastante (Digrin 6,01% forward; Stock Events 5,83%; Morningstar 9,34% trailing) por diferenças de metodologia (forward vs. trailing, classe de ação PBR vs. PBR.A) e pela política de dividendos variável da Petrobras (inclui proventos extraordinários). Tratar como uma faixa de referência (~5% a ~9%), não um número único preciso.",
    "Market Cap, P/E, Dividend Yield e Preço são 'snapshot' de mercado em 22/12/2026, iguais para as colunas do ano fiscal e do trimestre. O EV/EBITDA NÃO é snapshot: é derivado (EV ÷ EBITDA de 12 meses), combina o market cap desse snapshot com a dívida líquida e o EBITDA de cada período, e por isso difere entre as duas colunas.",
@@ -125,7 +126,7 @@
      "dias_periodo": 92,
      "ev": 676078,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 8.0,
+     "ev_ebitda_x": 7.82,
      "ev_por_boed_usd": 150373.0,
      "fcf_yield_pct": 6.64,
      "dividendos_estimados": 17263,
@@ -213,11 +214,11 @@
     },
     {
      "periodo": "2026-Q1",
-     "receita": 83160,
-     "lucro_liquido": 4470,
-     "ebitda": 12060,
-     "fluxo_caixa_operacional": 8710,
-     "fcf": 2240,
+     "receita": 83161,
+     "lucro_liquido": 4183,
+     "ebitda": 14033,
+     "fluxo_caixa_operacional": 8705,
+     "fcf": 2235,
      "capex": -6470,
      "dividendos_pagos": 4334,
      "recompras": 4868,
@@ -225,12 +226,12 @@
      "nao_controladores": 6615,
      "producao_kboed": 4590,
      "derivados": {
-      "margem_ebitda_pct": 14.5,
-      "margem_liquida_pct": 5.38,
-      "conversao_fcf_pct": 18.57,
-      "capex_fco_pct": 74.28,
+      "margem_ebitda_pct": 16.87,
+      "margem_liquida_pct": 5.03,
+      "conversao_fcf_pct": 15.93,
+      "capex_fco_pct": 74.33,
       "receita_por_boe_usd": 201.31,
-      "ebitda_por_boe_usd": 29.19
+      "ebitda_por_boe_usd": 33.97
      }
     },
     {
@@ -299,11 +300,11 @@
     "https://stockanalysis.com/stocks/xom/financials/metrics/"
    ],
    "ttm": {
-    "receita": 388231,
-    "lucro_liquido": 40909,
-    "ebitda": 84531,
-    "fluxo_caixa_operacional": 70594,
-    "fcf": 42969,
+    "receita": 388232,
+    "lucro_liquido": 40622,
+    "ebitda": 86504,
+    "fluxo_caixa_operacional": 70589,
+    "fcf": 42964,
     "capex": -27625,
     "dividendos_pagos": 17263,
     "recompras": 20489,
@@ -409,7 +410,7 @@
       "2026-Q2",
       "Q3 2026"
      ],
-     "nd_ebitda_x": 0.33,
+     "nd_ebitda_x": 0.32,
      "conversao_fcf_pct": 58.83,
      "capex_fco_pct": 25.05,
      "receita_por_boe_usd": 178.17,
@@ -421,7 +422,7 @@
      "dias_periodo": 92,
      "ev": 432807,
      "ev_inclui_nao_controladores": true,
-     "ev_ebitda_x": 6.83,
+     "ev_ebitda_x": 6.71,
      "ev_por_boed_usd": 108745.0,
      "fcf_yield_pct": 8.38,
      "dividendos_estimados": 13916,
@@ -509,24 +510,24 @@
     },
     {
      "periodo": "2026-Q1",
-     "receita": 47560,
-     "lucro_liquido": 2290,
-     "ebitda": 9050,
-     "fluxo_caixa_operacional": 2510,
-     "fcf": -1550,
-     "capex": -4060,
+     "receita": 47556,
+     "lucro_liquido": 2210,
+     "ebitda": 10099,
+     "fluxo_caixa_operacional": 2514,
+     "fcf": -1549,
+     "capex": -4063,
      "dividendos_pagos": 3526,
      "recompras": 2572,
      "divida_liquida": 40101,
      "nao_controladores": 5656,
      "producao_kboed": 3860,
      "derivados": {
-      "margem_ebitda_pct": 19.03,
-      "margem_liquida_pct": 4.81,
-      "conversao_fcf_pct": -17.13,
-      "capex_fco_pct": 161.75,
-      "receita_por_boe_usd": 136.9,
-      "ebitda_por_boe_usd": 26.05
+      "margem_ebitda_pct": 21.24,
+      "margem_liquida_pct": 4.65,
+      "conversao_fcf_pct": -15.34,
+      "capex_fco_pct": 161.61,
+      "receita_por_boe_usd": 136.89,
+      "ebitda_por_boe_usd": 29.07
      }
     },
     {
@@ -590,12 +591,12 @@
     "https://stockanalysis.com/stocks/cvx/financials/metrics/"
    ],
    "ttm": {
-    "receita": 225783,
-    "lucro_liquido": 27056,
-    "ebitda": 63412,
-    "fluxo_caixa_operacional": 51946,
-    "fcf": 34073,
-    "capex": -17873,
+    "receita": 225779,
+    "lucro_liquido": 26976,
+    "ebitda": 64461,
+    "fluxo_caixa_operacional": 51950,
+    "fcf": 34074,
+    "capex": -17876,
     "dividendos_pagos": 13916,
     "recompras": 11075,
     "producao_kboed": 3988.75,
@@ -614,7 +615,7 @@
     "Rentabilidade": 38.0,
     "Geração de caixa": 100.0,
     "Solidez": 51.9,
-    "Valuation": 19.2,
+    "Valuation": 18.8,
     "Retorno ao acionista": 13.0,
     "Escala": 77.9
    }
@@ -904,7 +905,7 @@
     "Rentabilidade": 21.8,
     "Geração de caixa": 99.2,
     "Solidez": 57.3,
-    "Valuation": 64.7,
+    "Valuation": 63.6,
     "Retorno ao acionista": 79.4,
     "Escala": 17.5
    }
@@ -1199,7 +1200,7 @@
     "Rentabilidade": 0.0,
     "Geração de caixa": 81.3,
     "Solidez": 26.7,
-    "Valuation": 73.2,
+    "Valuation": 72.4,
     "Retorno ao acionista": 2.8,
     "Escala": 2.3
    }
@@ -1385,7 +1386,7 @@
     },
     {
      "periodo": "2026-Q1",
-     "receita": 27843,
+     "receita": 27816,
      "lucro_liquido": 3106,
      "ebitda": 11313,
      "fluxo_caixa_operacional": 5213,
@@ -1397,11 +1398,11 @@
      "nao_controladores": 71,
      "producao_kboed": 2313,
      "derivados": {
-      "margem_ebitda_pct": 40.63,
-      "margem_liquida_pct": 11.16,
+      "margem_ebitda_pct": 40.67,
+      "margem_liquida_pct": 11.17,
       "conversao_fcf_pct": 18.54,
       "capex_fco_pct": 59.77,
-      "receita_por_boe_usd": 133.75,
+      "receita_por_boe_usd": 133.62,
       "ebitda_por_boe_usd": 54.35
      }
     },
@@ -1470,7 +1471,7 @@
     "https://www.globenewswire.com/news-release/2026/05/06/3288464"
    ],
    "ttm": {
-    "receita": 120599,
+    "receita": 120572,
     "lucro_liquido": 11804,
     "ebitda": 51249,
     "fluxo_caixa_operacional": 24336,
@@ -1558,8 +1559,8 @@
     "ebitda": 18606,
     "margem_liquida_pct": 13.36,
     "fluxo_caixa_operacional": 15390,
-    "fcf": 10827,
-    "capex": -4563,
+    "fcf": 10941,
+    "capex": -4449,
     "dividendos_pagos": 2155,
     "recompras": 1507,
     "divida_liquida": 25188,
@@ -1581,8 +1582,8 @@
       "Q3 2026"
      ],
      "nd_ebitda_x": 0.46,
-     "conversao_fcf_pct": 58.19,
-     "capex_fco_pct": 29.65,
+     "conversao_fcf_pct": 58.8,
+     "capex_fco_pct": 28.91,
      "receita_por_boe_usd": 271.78,
      "ebitda_por_boe_usd": 81.75,
      "producao_proxy": false,
@@ -1594,7 +1595,7 @@
      "ev_inclui_nao_controladores": true,
      "ev_ebitda_x": 3.92,
      "ev_por_boed_usd": 86272.0,
-     "fcf_yield_pct": 12.24,
+     "fcf_yield_pct": 12.3,
      "dividendos_estimados": 8532,
      "concentracao_recompras_pct": 29.0,
      "brent_medio_usd": 96.33,
@@ -1604,7 +1605,7 @@
      "shareholder_yield_pct": 7.52,
      "distribuicao_fco_pct": 34.51,
      "recompras_12m": 5299,
-     "cobertura_dividendo_x": 2.64
+     "cobertura_dividendo_x": 2.65
     },
     "margem_liquida_fonte_pct": 13.36
    },
@@ -1764,8 +1765,8 @@
     "lucro_liquido": 22417,
     "ebitda": 54416,
     "fluxo_caixa_operacional": 40080,
-    "fcf": 22511,
-    "capex": -17569,
+    "fcf": 22625,
+    "capex": -17455,
     "dividendos_pagos": 8532,
     "recompras": 5299,
     "producao_kboed": 2491.75,
@@ -1784,7 +1785,7 @@
     "Rentabilidade": 33.7,
     "Geração de caixa": 47.4,
     "Solidez": 51.1,
-    "Valuation": 67.0,
+    "Valuation": 66.0,
     "Retorno ao acionista": 68.4,
     "Escala": 13.2
    }
@@ -2085,7 +2086,7 @@
     "Rentabilidade": 100.0,
     "Geração de caixa": 95.1,
     "Solidez": 0.0,
-    "Valuation": 82.9,
+    "Valuation": 82.4,
     "Retorno ao acionista": 21.5,
     "Escala": 57.8
    }
