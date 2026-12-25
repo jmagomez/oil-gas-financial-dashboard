@@ -5,7 +5,9 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        'rounded-xl border border-border bg-surface p-4',
+        // min-w-0: sem ele, a tabela larga dentro do card estica a coluna do
+        // grid em vez de rolar, e o celular encolhe a pagina inteira.
+        'min-w-0 rounded-xl border border-border bg-surface p-4',
         'transition-colors duration-theme',
         className,
       )}
