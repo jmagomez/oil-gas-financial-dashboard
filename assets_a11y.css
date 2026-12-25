@@ -7,6 +7,12 @@ th[tabindex]:focus-visible,[role="button"]:focus-visible{outline:2px solid var(-
 th[aria-sort]{cursor:pointer;}
 th[aria-sort="none"]::after{content:" \2195";opacity:.28;font-size:.85em;}
 .canvas-box:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--r-sm);}
+/* Item de grid/flex nao encolhe abaixo do proprio conteudo. No celular o grafico
+   empurrava a pagina para 1459px e o navegador reduzia tudo: texto 4x menor. */
+.charts-grid>*,.section-head>*,.card-head>div:first-child{min-width:0;}
+select.ctl,input.ctl{max-width:100%;}
+/* Tela de toque nao tem hover: sem isto os botoes PNG ficam invisiveis. */
+@media (hover:none){.card-tools{opacity:1;}}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important;}
 }
