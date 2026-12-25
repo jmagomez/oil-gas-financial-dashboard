@@ -11,6 +11,8 @@ th[aria-sort="none"]::after{content:" \2195";opacity:.28;font-size:.85em;}
    empurrava a pagina para 1459px e o navegador reduzia tudo: texto 4x menor. */
 .charts-grid>*,.section-head>*,.card-head>div:first-child{min-width:0;}
 select.ctl,input.ctl{max-width:100%;}
+/* Presa no topo, a barra de filtros cobria um terco da tela do celular. */
+@media (max-width:640px){.toolbar{position:static;}}
 /* Tela de toque nao tem hover: sem isto os botoes PNG ficam invisiveis. */
 @media (hover:none){.card-tools{opacity:1;}}
 @media (prefers-reduced-motion: reduce){
