@@ -157,6 +157,23 @@
     }
   }
 
+  /* Seletor sem nome e lido so como "caixa de combinacao". E tabela que rola
+     precisa receber foco, senao o teclado nao alcanca as colunas da direita. */
+  var NOMES_DOS_SELETORES = {
+    selMetrica: 'Indicador do gráfico',
+    selPonte: 'Empresa da ponte de caixa',
+    selHist: 'Indicador da série histórica'
+  };
+  function nomeiaControles(){
+    Object.keys(NOMES_DOS_SELETORES).forEach(function(id){
+      var sel = document.getElementById(id);
+      if(sel) sel.setAttribute('aria-label', NOMES_DOS_SELETORES[id]);
+    });
+    document.querySelectorAll('.table-wrap').forEach(function(caixa){
+      if(!caixa.hasAttribute('tabindex')) caixa.setAttribute('tabindex','0');
+    });
+  }
+
   /* -- 6. Link para pular direto ao conteudo -- */
   function skipLink(){
     if(document.querySelector('.skip-link')) return;
@@ -270,6 +287,7 @@
 
   function iniciar(){
     skipLink();
+    nomeiaControles();
     reaplicar();
     var alvo = document.getElementById('dataTable') || document.body;
     new MutationObserver(reaplicar).observe(alvo, {childList:true, subtree:true});
