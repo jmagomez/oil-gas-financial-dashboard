@@ -281,6 +281,22 @@ def rotulo_pregao(iso):
     return f"{DIAS_SEMANA[d.weekday()]}, {d.strftime('%d/%m/%Y')}"
 
 
+def data_br(iso):
+    """"2026-12-25" vira "25/12/2026"; "2026-12-25T02:44:22+00:00" vira "25/12/2026 02:44 UTC".
+
+    Texto que nao e data volta como veio.
+    """
+    try:
+        quando = dt.datetime.fromisoformat(str(iso))
+    except ValueError:
+        return str(iso)
+    if "T" not in str(iso):
+        return quando.strftime("%d/%m/%Y")
+    if quando.tzinfo is not None:
+        quando = quando.astimezone(dt.timezone.utc)
+    return quando.strftime("%d/%m/%Y %H:%M UTC")
+
+
 def montar(relatorio, data, pages_url=""):
     variacoes = var_por_ticker(relatorio)
     problemas = bd.validate(data)
@@ -312,14 +328,14 @@ def montar(relatorio, data, pages_url=""):
     Preço, market cap e múltiplos das 7 majors {quando}.
     O FCF yield vem dos fundamentos, que são curados a cada balanço e não mudam
     nesta rotina — trimestre de referência: <b>{html.escape(str(periodo))}</b>,
-    base atualizada em {html.escape(str(atualizado))}.
+    base atualizada em {html.escape(data_br(atualizado))}.
   </p>
   {bloco_alertas(relatorio)}
   {bloco_tabela(data, variacoes)}
   {bloco_observacoes(problemas, relatorio.get("descartes", []), data)}
   {link}
   <p style="color:#999;font-size:12px;margin-top:14px">
-    Gerado automaticamente em {html.escape(str(gerado))} · mercado: Yahoo Finance ·
+    Gerado automaticamente em {html.escape(data_br(gerado))} · mercado: Yahoo Finance ·
     fundamentos: releases das empresas. Uso informativo, não é recomendação de investimento.
   </p>
 </div>
