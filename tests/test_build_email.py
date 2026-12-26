@@ -303,3 +303,12 @@ def test_titulo_diz_de_qual_pregao_e_o_fechamento(dados, relatorio):
 def test_relatorio_sem_pregao_mantem_o_titulo_generico(dados, relatorio):
     h = be.montar(relatorio, dados)
     assert "após o fechamento de Nova York" in h and "sexta-feira" not in h
+
+
+def test_datas_do_rodape_sao_legiveis(relatorio, dados):
+    """O rodape dizia "Gerado automaticamente em 2026-12-25T02:44:22+00:00"."""
+    h = be.montar(relatorio, dados)
+    assert "21/08/2026 22:30 UTC" in h
+    assert "T22:30:00" not in h
+    assert be.data_br("2026-12-25") == "25/12/2026"
+    assert be.data_br("—") == "—"
