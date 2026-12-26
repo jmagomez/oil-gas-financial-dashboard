@@ -151,9 +151,9 @@ jobs:
           secure: true
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD_OILANDGAS }}
-          subject: "Oleo & Gas — dados de mercado"
+          subject: "Óleo & Gás — dados de mercado"
           to: jmagomez@gmail.com
-          from: "Dashboard Oleo & Gas <${{ secrets.MAIL_USERNAME }}>"
+          from: "Dashboard Óleo & Gás <${{ secrets.MAIL_USERNAME }}>"
           html_body: file://email_body.html
 
       - name: Guarda o relatorio da execucao
