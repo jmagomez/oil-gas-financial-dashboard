@@ -135,3 +135,28 @@ def test_nao_entra_no_historico_o_que_exige_janela_de_12_meses():
     chaves = d["meta_build"]["derivados_historico"]
     assert "nd_ebitda_x" not in chaves
     assert "fcf_yield_pct" not in chaves
+
+
+# ---------------------------------------------------------------------------
+# O trimestre corrente fecha a serie
+# ---------------------------------------------------------------------------
+def test_trimestre_corrente_entra_no_grafico_do_historico():
+    """`historico` guarda so os anteriores; o ultimo ponto vem de q_recente.
+
+    Ate 27/12/2026 o grafico lia so `historico`: com o Q3 2026 em todos os
+    cartoes, a serie terminava no Q2 2026. Aqui se cobram os dois lados: o
+    template usa `trimestres(e)`, e o q_recente real traz tudo o que o seletor
+    oferece -- sem isso o ponto novo sairia vazio.
+    """
+    import json
+
+    template = (RAIZ / "dashboard_template.html").read_text(encoding="utf-8")
+    corpo = template[template.index("function renderHistorico()"):]
+    assert "trimestres(e)" in corpo[:corpo.index("make('chHist'")]
+
+    raw = json.loads((RAIZ / "indicadores_oleo_gas.json").read_text(encoding="utf-8"))
+    dados = bd.enriquecer(raw)
+    derivados = dados["meta_build"]["derivados_historico"]
+    for e in dados["empresas"]:
+        q = e["q_recente"]
+        assert set(derivados) <= set(q) | set(q["derivados"]), e["ticker"]
