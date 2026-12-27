@@ -640,6 +640,8 @@ function fmtCompacto(v){
   if(a >= 1000) return (v < 0 ? '-' : '') + nf(1).format(Math.abs(v) / 1000) + ' bi';
   return nf(0).format(v) + ' mi';
 }
+// Marca de eixo: "50 bi", não "50,0 bi"; e zero é zero, não "0 mi".
+function fmtEixoMoeda(v){ return v === 0 ? '0' : fmtCompacto(v).replace(',0 ', ' '); }
 function hex2rgba(hex, a){
   const h = hex.replace('#','');
   const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
@@ -1055,7 +1057,7 @@ function renderExplorador(){
       horizontal, log: m.tipo === 'money' && dados.every(v => v > 0),
       onClick: cliqueIsolar(vis),
       tooltip: tipMetrica(chave, true),
-      fmtEixo: (v) => m.tipo === 'money' ? fmtCompacto(v) : fmt(v, 0),
+      fmtEixo: (v) => m.tipo === 'money' ? fmtEixoMoeda(v) : fmt(v, 0),
     }));
   }
 
@@ -1106,7 +1108,7 @@ function grafDuplo(id, chave, opts = {}){
     log: opts.log,
     onClick: cliqueIsolar(vis),
     tooltip: tipMetrica(chave, false),
-    fmtEixo: (v) => METRICAS[chave].tipo === 'money' ? fmtCompacto(v) : fmt(v, METRICAS[chave].tipo === 'pct' ? 0 : 1),
+    fmtEixo: (v) => METRICAS[chave].tipo === 'money' ? fmtEixoMoeda(v) : fmt(v, METRICAS[chave].tipo === 'x' ? 1 : 0),
   }, opts)));
 }
 
@@ -1142,7 +1144,7 @@ function grafSimples(id, chave, opts = {}){
   }], Object.assign({
     onClick: cliqueIsolar(vis),
     tooltip: tipMetrica(chave, false),
-    fmtEixo:(v) => METRICAS[chave].tipo === 'money' ? fmtCompacto(v) : fmt(v, 0),
+    fmtEixo:(v) => METRICAS[chave].tipo === 'money' ? fmtEixoMoeda(v) : fmt(v, 0),
   }, opts)));
 }
 
@@ -1254,7 +1256,7 @@ function renderPonte(){
       },
       scales:{
         x: eixo({grid:{display:false}, ticks:{color:TICK, maxRotation:30, minRotation:0, autoSkip:false, font:{size:10.5}}}),
-        y: eixo({ticks:{color:TICK, callback:(v) => fmtCompacto(v)}}),
+        y: eixo({ticks:{color:TICK, callback:(v) => fmtEixoMoeda(v)}}),
       },
     },
   });
@@ -1440,6 +1442,21 @@ const HIST_METRICAS = HIST_PRIMARIAS.concat(
   (DATA.meta_build.derivados_historico || []).filter(k => METRICAS[k] && !HIST_PRIMARIAS.includes(k))
 );
 
+/* O JSON guarda em `historico` só os trimestres ANTERIORES; o corrente vive em
+   `q_recente`. O gráfico lia só o primeiro e parava um trimestre antes do resto
+   da página: com o Q3 2026 em todos os cartões, a série terminava no Q2 2026. */
+function trimestres(e){
+  const q = e.q_recente;
+  const m = /^Q([1-4]) (\d{4})$/.exec(q.trimestre || '');
+  if(!m) return e.historico || [];
+  const periodo = `${m[2]}-Q${m[1]}`;
+  const derivados = Object.assign({}, q.derivados);
+  // Produção de outro trimestre serve ao cartão, que avisa; numa série, não.
+  if(derivados.producao_defasada){ derivados.receita_por_boe_usd = null; derivados.ebitda_por_boe_usd = null; }
+  return (e.historico || []).filter(h => h.periodo !== periodo)
+    .concat(Object.assign({}, q, {periodo, derivados}));
+}
+
 function renderHistorico(){
   const sec = document.getElementById('historico');
   if(!DATA.meta_build.tem_historico){ sec.classList.add('hidden'); return; }
@@ -1457,7 +1474,8 @@ function renderHistorico(){
   }
 
   const vis = empresasVisiveis().filter(e => (e.historico || []).length);
-  const periodos = [...new Set(vis.flatMap(e => e.historico.map(h => h.periodo)))].sort();
+  const serie = new Map(vis.map(e => [e.ticker, trimestres(e)]));
+  const periodos = [...new Set([...serie.values()].flat().map(h => h.periodo))].sort();
   document.getElementById('histTitulo').textContent =
     METRICAS[STATE.hist].label + ' — evolução trimestral' +
     (METRICAS[STATE.hist].derivado ? ' · derivado de cada trimestre' : '');
@@ -1466,11 +1484,11 @@ function renderHistorico(){
   make('chHist', {
     type:'line',
     data:{
-      labels: periodos,
+      labels: periodos.map(p => p.replace(/^(\d{4})-(Q\d)$/, '$2 $1')),
       datasets: vis.map(e => ({
         label:e.ticker,
         data: periodos.map(per => {
-          const h = e.historico.find(x => x.periodo === per);
+          const h = serie.get(e.ticker).find(x => x.periodo === per);
           if(!h) return null;
           const v = h[STATE.hist];
           if(v !== undefined && v !== null) return v;
@@ -1491,7 +1509,7 @@ function renderHistorico(){
       },
       scales:{
         x: eixo({grid:{display:false}}),
-        y: eixo({ticks:{color:TICK, callback:(v) => METRICAS[STATE.hist].tipo === 'money' ? fmtCompacto(v) : fmt(v, 0)}}),
+        y: eixo({ticks:{color:TICK, callback:(v) => METRICAS[STATE.hist].tipo === 'money' ? fmtEixoMoeda(v) : fmt(v, 0)}}),
       },
     },
   });
