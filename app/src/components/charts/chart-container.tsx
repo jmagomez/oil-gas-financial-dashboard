@@ -22,7 +22,10 @@ export function ChartContainer({ titulo, unidade, nota, descricao, children, tab
       <CardTitle>{titulo}</CardTitle>
       <CardNote className="mt-0.5">{unidade}</CardNote>
       <div className="mt-3" role="img" aria-label={descricao}>
-        {children}
+        {/* A descricao acima ja diz o que o grafico mostra. Sem o aria-hidden, o
+            Recharts poe um role="img" SEM nome em cada ponto da dispersao, e o
+            leitor de tela anuncia "imagem" sete vezes. */}
+        <div aria-hidden="true">{children}</div>
       </div>
       {tabela && (
         <ChartDataTable
