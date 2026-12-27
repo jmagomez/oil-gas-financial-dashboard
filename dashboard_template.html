@@ -1594,7 +1594,8 @@ function renderFooter(){
   // NYSE). atualizado_em e a data em que o arquivo mudou -- o cron atrasa, e a
   // carga de sabado traz o fechamento de sexta.
   const pregao = ref.pregao_mercado ? ` (fechamento de ${ref.pregao_mercado.split('-').reverse().join('/')} em Nova York)` : '';
-  html += ` Fundamentos coletados em ${ref.data_consulta} e revisados a cada balanço; dados de mercado atualizados em ${ref.atualizado_em}${pregao} (versão ${ref.versao_dados}).`;
+  const br = iso => iso.split('-').reverse().join('/');
+  html += ` Base dos fundamentos montada em ${br(ref.data_consulta)} e atualizada a cada balanço (hoje, ${descreveTrimestres()}); dados de mercado atualizados em ${br(ref.atualizado_em)}${pregao} (versão ${ref.versao_dados}).`;
 
   html += '<h4>Indicadores derivados</h4><div class="formula-grid">';
   FORMULAS.forEach(([n, f]) => html += `<div>${n}: <code>${f}</code></div>`);
