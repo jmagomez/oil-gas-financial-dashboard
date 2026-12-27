@@ -53,6 +53,10 @@ describe('acessibilidade do comparativo', () => {
     );
     const t = await screen.findByRole('table', { name: /Receita, EBITDA/ });
     expect(t.querySelector('caption')?.textContent?.trim()).toBeTruthy();
+    // O jsdom nao mede largura, entao o axe nao ve a rolagem: cobra-se a causa.
+    const regiao = screen.getByRole('region', { name: 'Tabela comparativa das empresas' });
+    expect(regiao).toContainElement(t);
+    expect(regiao).toHaveAttribute('tabindex', '0');
     for (const th of t.querySelectorAll('th')) {
       expect(th.getAttribute('scope')).toMatch(/^(col|row)$/);
     }
