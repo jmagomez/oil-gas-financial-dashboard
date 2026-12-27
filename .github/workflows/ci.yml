@@ -61,13 +61,10 @@ jobs:
       - name: Lint (ruff)
         run: ruff check --output-format=github .
 
-      # Informativo de proposito: `ruff format` reescreveria 12 arquivos cuja
-      # formatacao compacta e deliberada (ver a linha do CSV em
-      # build_dashboard.py). Adotar o formatter e uma decisao em aberto, nao
-      # divida a pagar num PR de conteudo.
-      - name: Formatacao (ruff) — informativo
-        continue-on-error: true
-        run: ruff format --check .
+      # Sem `ruff format`: ele reescreveria 30 arquivos cuja formatacao compacta e
+      # deliberada (ver a linha do CSV em build_dashboard.py). Rodava como
+      # "informativo" e falhava em toda execucao, com a CI verde por fora e um erro
+      # vermelho por dentro. Se o formatter for adotado, volta como bloqueante.
 
       - name: Testes (pytest)
         run: pytest
@@ -90,8 +87,8 @@ jobs:
         run: npm ci
 
       # Mesma ordem do deploy.yml, e o mais rapido falha primeiro. Nenhum passo
-      # aqui e informativo: o lado web nao tem a excecao de formatacao que o
-      # ruff format tem acima, porque o prettier foi adotado desde o inicio.
+      # aqui e informativo, e a formatacao entra porque o prettier foi adotado
+      # desde o inicio.
       - name: Typecheck
         run: npm run typecheck
 
