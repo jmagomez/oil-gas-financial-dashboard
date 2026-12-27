@@ -71,6 +71,10 @@ describe('acessibilidade dos paineis de grafico', () => {
       expect(t.querySelector('caption')?.textContent?.trim()).toBeTruthy();
       expect(t.querySelectorAll('th[scope="row"]').length).toBeGreaterThan(0);
       expect(t.querySelectorAll('th[scope="col"]').length).toBeGreaterThan(0);
+      // A tabela rola dentro da caixa: sem foco, o teclado nao a alcanca.
+      const regiao = t.closest('[role="region"]');
+      expect(regiao).toHaveAttribute('tabindex', '0');
+      expect(regiao).toHaveAccessibleName();
     });
   }
 });

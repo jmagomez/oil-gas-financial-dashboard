@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useDados } from '@/hooks/use-dados';
 import { Card, CardNote, CardTitle } from '@/components/ui/card';
+import { RegiaoRolavel } from '@/components/ui/regiao-rolavel';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CelulaAlavancagem } from './celula-alavancagem';
 import { alavancagem, faixaHistorica, serieDoHistorico } from '@/lib/derivacoes';
@@ -90,7 +91,7 @@ export function PainelComparativo() {
           {data(payload.referencia.atualizado_em)}. Valores em US$ milhões.
         </CardNote>
 
-        <div className="mt-3 overflow-x-auto rounded-lg border border-border">
+        <RegiaoRolavel rotulo="Tabela comparativa das empresas" className="mt-3">
           <table className="w-full min-w-[52rem] text-sm">
             <caption className="sr-only">
               Receita, EBITDA, free cash flow, alavancagem e múltiplos por empresa no ano fiscal{' '}
@@ -168,7 +169,7 @@ export function PainelComparativo() {
               ))}
             </tbody>
           </table>
-        </div>
+        </RegiaoRolavel>
 
         <CardNote className="mt-3">
           <b>Alavancagem.</b> Dívida líquida ÷ (dívida líquida + patrimônio). O patrimônio é
