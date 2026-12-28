@@ -868,3 +868,50 @@ def test_carga_grava_o_pregao_e_nao_a_data_da_execucao(dados, tmp_path, monkeypa
     assert gravado["referencia"]["pregao_mercado"] == "2026-12-11"
     assert json.loads(relatorio.read_text(encoding="utf-8"))["pregao"] == "2026-12-11"
     assert any("snapshot' de mercado em 11/12/2026" in n for n in gravado["referencia"]["notas"])
+
+
+# ---------------------------------------------------------------------------
+# Petrobras: ON e PN somadas, cada uma ao seu preco
+# ---------------------------------------------------------------------------
+TOTAL_ADS_PBR = (7_442_231_382 + 5_446_501_379) / 2
+
+
+def _petrobras(preco=16.00, cap=None):
+    return {"preco_acao": preco, "market_cap": preco * TOTAL_ADS_PBR / 1e6 if cap is None else cap}
+
+
+def test_market_cap_da_petrobras_soma_as_duas_classes():
+    saida = umd.soma_classes({"PBR": _petrobras(), "PBR-A": {"preco_acao": 15.00}, "XOM": {"market_cap": 1.0}})
+    assert saida["PBR"]["market_cap"] == pytest.approx(3721.115691 * 16 + 2723.2506895 * 15)
+    assert saida["PBR"]["market_cap"] < _petrobras()["market_cap"]
+    assert set(saida) == {"PBR", "XOM"}, "a segunda classe nao vira empresa do painel"
+    assert saida["XOM"]["market_cap"] == 1.0
+
+
+def test_total_de_acoes_confere_com_o_que_a_fonte_multiplica():
+    """24/12/2026, no arquivo publicado: 105.559 com o ADR a 16,38."""
+    assert 105_559e6 / 16.38 == pytest.approx(TOTAL_ADS_PBR, rel=1e-4)
+
+
+@pytest.mark.parametrize("segunda", [None, {"preco_acao": None}, {"preco_acao": 1.5}])
+def test_sem_preco_da_preferencial_o_market_cap_anterior_fica(dados, segunda):
+    cot = {"PBR": _petrobras()} | ({"PBR-A": segunda} if segunda else {})
+    ajustado = umd.soma_classes(cot)
+    assert ajustado["PBR"]["market_cap"] is None
+    antes = next(e for e in dados["empresas"] if e["ticker"] == "PBR")["mercado"]["market_cap"]
+    finais, _ = umd.aplica_cotacoes(dados, ajustado)
+    assert finais["PBR"]["market_cap"] == antes
+
+
+def test_fonte_que_ja_soma_as_classes_nao_e_corrigida_em_dobro():
+    ja_somado = 0.95 * TOTAL_ADS_PBR * 16 / 1e6
+    saida = umd.soma_classes({"PBR": _petrobras(cap=ja_somado), "PBR-A": {"preco_acao": 15.0}})
+    assert saida["PBR"]["market_cap"] == ja_somado
+
+
+def test_main_consulta_a_segunda_classe(dados, tmp_path, monkeypatch):
+    alvo = _arquivo(dados, tmp_path, "2026-12-14")
+    pedidos = []
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda t: pedidos.extend(t) or {})
+    umd.main(["--json", str(alvo)])
+    assert "PBR-A" in pedidos

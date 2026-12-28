@@ -514,6 +514,68 @@ def extrai_campos(info: dict[str, Any]) -> dict[str, float | None]:
 
 
 # ---------------------------------------------------------------------------
+# Companhia com duas classes de acao negociadas (funcao pura)
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SegundaClasse:
+    """Classe que o `marketCap` do Yahoo avalia pelo preco da outra."""
+
+    simbolo: str
+    ads_principal: float  # ADS equivalentes da classe do nosso ticker
+    ads_segunda: float
+
+
+# Petrobras: o Yahoo multiplica TODAS as acoes pelo preco do ADR ordinario (PBR),
+# e a preferencial (PBR-A) vale menos. Em 24/12/2026: 105.559 / 16,38 = 6.444 mi
+# de ADS, que e o total ON + PN. Quantidades do art. 4 do Estatuto Social
+# (7.442.231.382 ON e 5.446.501.379 PN); cada ADS vale duas acoes.
+SEGUNDA_CLASSE: dict[str, SegundaClasse] = {
+    "PBR": SegundaClasse("PBR-A", 7_442_231_382 / 2, 5_446_501_379 / 2),
+}
+
+# Folga entre o total de ADS implicito no `marketCap` e o do Estatuto. Fora dela
+# a fonte mudou de criterio (ou o capital mudou): corrigir seria corrigir em dobro.
+FOLGA_TOTAL_ADS = 0.02
+# Uma classe valer menos da metade ou mais de uma vez e meia a outra e dado errado.
+RAZAO_ENTRE_CLASSES = (0.5, 1.5)
+
+
+def soma_classes(
+    cotacoes: dict[str, dict[str, float | None]],
+) -> dict[str, dict[str, float | None]]:
+    """Troca o market cap das companhias de SEGUNDA_CLASSE pela soma das classes.
+
+    Devolve so os tickers do painel (a segunda classe sai do dicionario). Sem o
+    preco da segunda classe, o market cap vira None e `aplica_cotacoes` mantem o
+    anterior: gravar o valor da fonte faria o numero saltar ~5% e voltar no dia
+    seguinte, por mudanca de definicao e nao de preco.
+    """
+    saida = {t: dict(c) for t, c in cotacoes.items()}
+    for ticker, classe in SEGUNDA_CLASSE.items():
+        segunda = saida.pop(classe.simbolo, None) or {}
+        principal = saida.get(ticker)
+        if not principal:
+            continue
+        preco, cap = principal.get("preco_acao"), principal.get("market_cap")
+        if not preco or not cap:
+            continue
+        total = classe.ads_principal + classe.ads_segunda
+        if abs(cap * 1e6 / preco / total - 1) > FOLGA_TOTAL_ADS:
+            print(f"::warning::{ticker}: o market cap da fonte nao e mais preco x total de acoes; "
+                  "usado como veio. Conferir SEGUNDA_CLASSE.")
+            continue
+        preco_2 = segunda.get("preco_acao")
+        minimo, maximo = RAZAO_ENTRE_CLASSES
+        if not preco_2 or not minimo <= preco_2 / preco <= maximo:
+            print(f"::warning::{ticker}: sem preco utilizavel de {classe.simbolo} ({preco_2!r}); "
+                  "market cap anterior mantido.")
+            principal["market_cap"] = None
+            continue
+        principal["market_cap"] = (classe.ads_principal * preco + classe.ads_segunda * preco_2) / 1e6
+    return saida
+
+
+# ---------------------------------------------------------------------------
 # Validacao e arredondamento (funcoes puras)
 # ---------------------------------------------------------------------------
 def arredonda(campo: str, valor: float) -> float | int:
@@ -799,7 +861,8 @@ def main(argv: list[str] | None = None) -> int:
     tickers = [e["ticker"] for e in dados["empresas"]]
 
     print(f"Consultando {len(tickers)} tickers: {', '.join(tickers)}")
-    cotacoes = busca_cotacoes(tickers)
+    extras = [c.simbolo for t, c in SEGUNDA_CLASSE.items() if t in tickers]
+    cotacoes = soma_classes(busca_cotacoes(tickers + extras))
 
     finais, rel = aplica_cotacoes(dados, cotacoes, forcar=args.forcar)
     # Com --intradiario o preco e do pregao em curso, nao de um fechamento.
