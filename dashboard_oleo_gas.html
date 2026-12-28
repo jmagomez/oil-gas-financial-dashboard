@@ -836,13 +836,16 @@ function barConfig(labels, datasets, o = {}){
   };
 }
 
+/** "% do grupo" só faz sentido se ninguém tem sinal trocado: prejuízo não é fatia de lucro. */
+const mesmoSinal = xs => !(xs.some(x => x > 0) && xs.some(x => x < 0));
+
 /** Tooltip padrão com formatação por métrica e participação no total. */
 function tipMetrica(chave, mostrarShare){
   return {
     label(ctx){
       const v = ctx.parsed[ctx.chart.options.indexAxis === 'y' ? 'x' : 'y'];
       let txt = ` ${ctx.dataset.label}: ${fmtMetrica(chave, v)}`;
-      if(mostrarShare && METRICAS[chave].tipo === 'money'){
+      if(mostrarShare && METRICAS[chave].tipo === 'money' && mesmoSinal(ctx.dataset.data)){
         const total = ctx.dataset.data.reduce((s, x) => s + (Math.abs(x) || 0), 0);
         if(total) txt += `  (${fmt(Math.abs(v) / total * 100, 1)}% do grupo)`;
       }
@@ -1019,11 +1022,13 @@ function renderExplorador(){
   const labels = vis.map(e => rotuloEmpresa(e));
   const dados = vis.map(e => valor(chave, e));
   const cores = vis.map(e => COLORS[e.ticker]);
+  const rosca = STATE.tipoExp === 'share' && m.tipo === 'money' && mesmoSinal(dados);
 
   document.getElementById('expTitulo').textContent = m.label + ' — ' + rotuloPeriodo();
   document.getElementById('expNota').textContent =
     `${unidade(chave)} · ${m.derivado ? 'indicador derivado, calculado no build' : 'indicador primário, direto da fonte'}` +
-    (m.fluxo && anualizando() ? ` · base de 12 meses (${baseRotulo(chave)})` : '');
+    (m.fluxo && anualizando() ? ` · base de 12 meses (${baseRotulo(chave)})` : '') +
+    (STATE.tipoExp === 'share' && !rosca ? ' · participação não se aplica a este indicador: mostrado em barras' : '');
 
   if(!chartsOk) return;
   if(!vis.length){
@@ -1032,7 +1037,7 @@ function renderExplorador(){
     return;
   }
 
-  if(STATE.tipoExp === 'share' && m.tipo === 'money'){
+  if(rosca){
     const total = dados.reduce((s, v) => s + Math.abs(v || 0), 0);
     make('chExplorador', {
       type:'doughnut',
@@ -1046,7 +1051,7 @@ function renderExplorador(){
       },
     });
   } else {
-    const horizontal = STATE.tipoExp === 'hbar' || (STATE.tipoExp === 'share' && m.tipo !== 'money');
+    const horizontal = STATE.tipoExp === 'hbar' || STATE.tipoExp === 'share';
     make('chExplorador', barConfig(labels, [{
       label: m.label,
       data: dados,
