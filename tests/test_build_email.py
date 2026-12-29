@@ -312,3 +312,12 @@ def test_datas_do_rodape_sao_legiveis(relatorio, dados):
     assert "T22:30:00" not in h
     assert be.data_br("2026-12-25") == "25/12/2026"
     assert be.data_br("—") == "—"
+
+
+def test_data_da_carga_e_do_mercado_e_nao_dos_fundamentos(relatorio, dados):
+    """O e-mail de 29/12/2026 dizia que os fundamentos "nao mudam nesta rotina"
+    e, na mesma frase, "base atualizada em 29/12/2026": era a data dos precos."""
+    dados["referencia"]["atualizado_em"] = "2026-12-29"
+    h = be.montar(relatorio, dados)
+    assert "Dados de mercado atualizados em 29/12/2026." in h
+    assert "base atualizada" not in h

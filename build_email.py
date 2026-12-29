@@ -313,6 +313,8 @@ def montar(relatorio, data, pages_url=""):
         if pregao
         else "após o fechamento de Nova York"
     )
+    # `atualizado_em` muda a cada carga de mercado: e a data dos precos, nao a dos
+    # fundamentos (o e-mail de 29/12/2026 dizia "base atualizada em 29/12/2026").
     atualizado = ref.get("atualizado_em", "—")
     gerado = relatorio.get("gerado_em", dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
     link = (
@@ -327,8 +329,8 @@ def montar(relatorio, data, pages_url=""):
   <p style="color:#666;margin-top:0;font-size:13px;line-height:1.6">
     Preço, market cap e múltiplos das 7 majors {quando}.
     O FCF yield vem dos fundamentos, que são curados a cada balanço e não mudam
-    nesta rotina — trimestre de referência: <b>{html.escape(str(periodo))}</b>,
-    base atualizada em {html.escape(data_br(atualizado))}.
+    nesta rotina — trimestre de referência: <b>{html.escape(str(periodo))}</b>.
+    Dados de mercado atualizados em {html.escape(data_br(atualizado))}.
   </p>
   {bloco_alertas(relatorio)}
   {bloco_tabela(data, variacoes)}
