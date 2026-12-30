@@ -82,7 +82,7 @@ function Rodape() {
       </p>
       <p className="mt-2">
         <b>Ausente não é zero.</b> Campo que a fonte não trouxe aparece como travessão, nunca como
-        zero — a produção da Equinor em 2025 é o caso presente hoje.
+        zero.
       </p>
       <p className="mt-2">
         <b>Derivados vêm do pipeline.</b> Os indicadores são calculados por{' '}
