@@ -4,7 +4,7 @@ import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorBoundary } from '@/app/providers';
 import { useIndicadores } from '@/hooks/use-indicadores';
-import { data } from '@/lib/formatters';
+import { rotuloDosPrecos } from '@/lib/referencia';
 
 /**
  * O painel entra por import DINAMICO. O Recharts, quando os graficos chegarem,
@@ -61,7 +61,7 @@ function Cabecalho() {
         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Dashboard Óleo &amp; Gás</h1>
         <p className="mt-1 text-sm text-muted">
           {payload
-            ? `${payload.empresas.length} petroleiras · dados de ${data(payload.referencia.atualizado_em)}`
+            ? `${payload.empresas.length} petroleiras · ${rotuloDosPrecos(payload.referencia)}`
             : 'Carregando os indicadores…'}
         </p>
       </div>

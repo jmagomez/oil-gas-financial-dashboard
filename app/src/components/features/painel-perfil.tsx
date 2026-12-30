@@ -53,6 +53,12 @@ export function PainelPerfil() {
   // nao consegue estreitar `data`, porque o callback pode rodar depois.
   const empresas = data.empresas;
 
+  // Quem lidera sai do payload. Escrito a mao, o texto dizia que a Petrobras
+  // tinha 100 em Valuation e em Retorno; em 30/12/2026 a nota maxima dos dois
+  // era da Equinor.
+  const nota = (e: (typeof empresas)[number]) => e.perfil['Valuation'] ?? 0;
+  const lider = empresas.reduce((a, b) => (nota(b) > nota(a) ? b : a));
+
   const series = escolhidas.map((t, i) => ({
     rotulo: t,
     cor: CORES[i % CORES.length] ?? 'hsl(var(--accent))',
@@ -125,17 +131,17 @@ export function PainelPerfil() {
         }}
         nota={
           <>
-            <b>Posição relativa, não magnitude.</b> Cada eixo é normalizado por min-max entre as
-            sete empresas: o melhor do grupo recebe 100 e o pior 0 em <i>todo</i> eixo, com
-            dispersão real de 2× ou de 50×. Serve para comparar o <i>formato</i> de dois perfis, não
-            para medir distância — para magnitude, use os painéis de eficiência e valuation.
+            <b>Posição relativa, não magnitude.</b> Cada eixo é normalizado por min-max entre as{' '}
+            {empresas.length} empresas: o melhor do grupo recebe 100 e o pior 0 em <i>todo</i> eixo,
+            com dispersão real de 2× ou de 50×. Serve para comparar o <i>formato</i> de dois perfis,
+            não para medir distância — para magnitude, use os painéis de eficiência e valuation.
             <br />
             <br />
-            <b>E cuidado com o eixo Valuation.</b> Ele pontua múltiplo baixo como alto, então a
-            Petrobras aparece com 100 em Rentabilidade, Valuation e Retorno ao acionista — e 0 em
-            Solidez. Isso não diz que ela é a melhor do grupo: múltiplo baixo é o preço que o
-            mercado cobra por risco estatal, câmbio e um regime fiscal e de dividendos diferente.
-            Com sete empresas, basta uma no extremo para comprimir todas as outras.
+            <b>E cuidado com o eixo Valuation.</b> Ele pontua múltiplo baixo como alto: hoje a maior
+            nota é a da {lider.nome}. Isso não diz que ela é a melhor do grupo: múltiplo baixo
+            costuma ser o preço que o mercado cobra por risco, como controle estatal, câmbio e
+            regime fiscal ou de dividendos diferente. Com {empresas.length} empresas, basta uma no
+            extremo para comprimir todas as outras.
           </>
         }
       >
