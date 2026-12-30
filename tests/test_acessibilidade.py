@@ -53,3 +53,25 @@ def test_build_nao_quebra_sem_os_assets(monkeypatch, tmp_path):
     # porque um asset sumiu -- quem reclama e este arquivo de teste.
     monkeypatch.setattr(bd, "A11Y_CSS_PATH", tmp_path / "nao_existe.css")
     assert bd._injeta_camada_acessibilidade(STUB) == STUB
+
+
+def test_tabela_equivalente_le_os_numeros_como_na_tela():
+    js = bd.A11Y_JS_PATH.read_text(encoding="utf-8")
+    # Virgula decimal, barras flutuantes da ponte de caixa e nome da empresa na
+    # dispersao: antes saiam "1.03", "sem dado" e "Item 1".
+    assert "toLocaleString('pt-BR'" in js
+    assert "Array.isArray(v)" in js
+    assert "tabelaDePontos(chart)" in js
+
+
+def test_cobertura_do_historico_enxerga_os_dados():
+    # O template declara `const DATA`, que nao vira propriedade de window.
+    js = bd.A11Y_JS_PATH.read_text(encoding="utf-8")
+    assert "typeof DATA === 'undefined'" in js
+    assert "= window.DATA" not in js
+
+
+def test_graficos_da_primeira_carga_sao_descritos():
+    # O template desenha antes de esta camada registrar o plugin.
+    js = bd.A11Y_JS_PATH.read_text(encoding="utf-8")
+    assert js.index("Chart.register({") < js.index("Object.keys(Chart.instances || {})")
