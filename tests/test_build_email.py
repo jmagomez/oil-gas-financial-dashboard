@@ -308,9 +308,11 @@ def test_relatorio_sem_pregao_mantem_o_titulo_generico(dados, relatorio):
 def test_datas_do_rodape_sao_legiveis(relatorio, dados):
     """O rodape dizia "Gerado automaticamente em 2026-12-25T02:44:22+00:00"."""
     h = be.montar(relatorio, dados)
-    assert "21/08/2026 22:30 UTC" in h
+    assert "21/08/2026, 19h30 (Brasília)" in h
     assert "T22:30:00" not in h
     assert be.data_br("2026-12-25") == "25/12/2026"
+    # vespera em Brasilia, ja dia seguinte em UTC
+    assert be.data_br("2026-12-30T02:57:26+00:00") == "29/12/2026, 23h57 (Brasília)"
     assert be.data_br("—") == "—"
 
 
