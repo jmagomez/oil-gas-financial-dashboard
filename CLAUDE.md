@@ -270,7 +270,7 @@ O calendário responde também **de que pregão é o preço**
 → sexta; noite de feriado → véspera. Três consumidores:
 - `referencia.pregao_mercado` no JSON e a nota "snapshot de mercado em …" levam
   a data do **pregão**; `atualizado_em` continua sendo a data em que o arquivo
-  mudou. Até 12/12/2026 a nota dizia "snapshot de 12/12" para o fechamento de 11/12;
+  mudou, no fuso de Brasília (`BRASILIA`; o runner roda em UTC). Até 12/12/2026 a nota dizia "snapshot de 12/12" para o fechamento de 11/12;
 - o commit diz `dados: atualiza mercado (fechamento de DD/MM/AAAA)` e o título
   do e-mail, "no fechamento de sexta-feira, 11/12/2026";
 - **sem pregão novo, sem carga**: se o último pregão encerrado já é o

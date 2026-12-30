@@ -46,6 +46,8 @@ from functools import cache
 from zoneinfo import ZoneInfo
 
 NOVA_YORK = ZoneInfo("America/New_York")
+# Fuso de quem le o painel e o e-mail. O runner do GitHub roda em UTC.
+BRASILIA = ZoneInfo("America/Sao_Paulo")
 ABERTURA = time(9, 30)
 FECHAMENTO = time(16, 0)
 FECHAMENTO_ANTECIPADO = time(13, 0)

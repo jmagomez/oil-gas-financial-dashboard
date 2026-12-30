@@ -56,7 +56,7 @@ from typing import Any
 
 import build_dashboard as bd
 import escrita_cirurgica as ec
-from calendario_nyse import NOVA_YORK, pregao_aberto, ultimo_pregao_encerrado
+from calendario_nyse import BRASILIA, NOVA_YORK, pregao_aberto, ultimo_pregao_encerrado
 
 RAIZ = Path(__file__).resolve().parent
 JSON_DADOS = RAIZ / "indicadores_oleo_gas.json"
@@ -886,7 +886,9 @@ def main(argv: list[str] | None = None) -> int:
 
     novo = atualiza_datas(
         reescreve_json(bruto, finais),
-        date.today(),
+        # Data de Brasilia, e nao a do runner (UTC): a carga de 29/12/2026, as
+        # 23h57, saiu como "atualizados em 30/12/2026".
+        agora.astimezone(BRASILIA).date(),
         None if pregao_aberto(agora) else pregao,
     )
 
