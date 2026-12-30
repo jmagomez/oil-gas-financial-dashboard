@@ -1816,16 +1816,16 @@ renderFooter();
       .filter(Boolean).join(' — ');
   }
 
+  function numero(v){
+    return typeof v === 'number' ? v.toLocaleString('pt-BR', {maximumFractionDigits:2}) : String(v);
+  }
+
   function valorLegivel(v){
     if(v === null || v === undefined || v === '') return 'sem dado';
-    if(typeof v === 'object'){
-      var partes = [];
-      if('x' in v) partes.push('x ' + v.x);
-      if('y' in v) partes.push('y ' + v.y);
-      if('r' in v) partes.push('tamanho ' + v.r);
-      return partes.length ? partes.join(', ') : 'sem dado';
-    }
-    return String(v);
+    // Barra flutuante [inicio, fim] da ponte de caixa: o que se le e a variacao
+    // (na barra de saldo o inicio e zero, e a variacao e o proprio saldo).
+    if(Array.isArray(v)) return numero(v[1] - v[0]);
+    return numero(v);
   }
 
   function esc(t){
@@ -1834,17 +1834,36 @@ renderFooter();
     });
   }
 
+  // Dispersao e bolhas: uma linha por empresa e uma coluna por eixo.
+  function tabelaDePontos(chart){
+    var escalas = (chart.options && chart.options.scales) || {};
+    function eixo(k){
+      var t = escalas[k] && escalas[k].title && escalas[k].title.text;
+      return String(t || k).split(' — ')[0];
+    }
+    var h = '<table><caption>Equivalente em tabela dos dados do gráfico</caption>'
+          + '<thead><tr><th scope="col">Empresa</th><th scope="col">' + esc(eixo('x'))
+          + '</th><th scope="col">' + esc(eixo('y')) + '</th></tr></thead><tbody>';
+    chart.data.datasets.forEach(function(s){
+      if(s.hidden || s.type === 'line') return;   // a diagonal e so uma guia visual
+      (s.data || []).forEach(function(p){
+        h += '<tr><th scope="row">' + esc(p.nome || s.label || '') + '</th><td>'
+           + esc(valorLegivel(p.x)) + '</td><td>' + esc(valorLegivel(p.y)) + '</td></tr>';
+      });
+    });
+    return h + '</tbody></table>';
+  }
+
   function tabelaEquivalente(chart){
+    var tipo = chart.config && chart.config.type;
+    if(tipo === 'scatter' || tipo === 'bubble') return tabelaDePontos(chart);
     var d = chart.data || {};
     var labels = d.labels || [];
     var sets = (d.datasets || []).filter(function(s){ return !s.hidden; });
     if(!sets.length) return '';
-    if(!labels.length){
-      labels = (sets[0].data || []).map(function(_, i){ return 'Item ' + (i + 1); });
-    }
     var h = '<table><caption>Equivalente em tabela dos dados do gráfico</caption>'
           + '<thead><tr><th scope="col">Categoria</th>';
-    sets.forEach(function(s){ h += '<th scope="col">' + esc(s.label || 'Série') + '</th>'; });
+    sets.forEach(function(s){ h += '<th scope="col">' + esc(s.label || 'Valor') + '</th>'; });
     h += '</tr></thead><tbody>';
     labels.forEach(function(l, i){
       h += '<tr><th scope="row">' + esc(l) + '</th>';
@@ -1883,6 +1902,11 @@ renderFooter();
       afterUpdate: function(chart){
         try { descrever(chart); } catch(e){ /* nunca derrubar o grafico */ }
       }
+    });
+    // Os graficos da primeira carga nasceram antes deste registro (o template roda
+    // antes): sem isto, ficavam sem rotulo e sem tabela ate o primeiro filtro.
+    Object.keys(Chart.instances || {}).forEach(function(id){
+      try { descrever(Chart.instances[id]); } catch(e){ /* idem */ }
     });
   }
 
@@ -1973,11 +1997,15 @@ renderFooter();
   var LIMIAR_PARCIAL = 0.6;
 
   function coberturaHistorico(campo){
-    var dados = window.DATA;
+    // `const DATA` do template nao vira propriedade de window: com window.DATA esta
+    // funcao devolvia sempre null e a marcacao nunca aparecia.
+    var dados = typeof DATA === 'undefined' ? null : DATA;
     if(!dados || !dados.empresas) return null;
     var tem = 0, total = 0;
     dados.empresas.forEach(function(e){
       (e.historico || []).forEach(function(h){
+        // Indicador derivado e calculado no template e nao e campo do historico.
+        if(!(campo in h)) return;
         total++;
         var v = h[campo];
         if(v !== null && v !== undefined) tem++;
