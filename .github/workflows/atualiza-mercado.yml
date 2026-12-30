@@ -126,7 +126,12 @@ jobs:
         if: ${{ steps.mercado.outputs.adiado != 'true' }}
         run: python3 build_email.py --relatorio "$RUNNER_TEMP/relatorio-mercado.json" --pages-url "$PAGES_URL"
 
+      # Duas tentativas: o dado ja foi publicado, e um 4.x.x do Gmail (erro
+      # transitorio) custaria o e-mail do dia. A segunda nao tem
+      # continue-on-error: se ela tambem falhar, o job fica vermelho.
       - name: Envia o e-mail
+        id: email
+        continue-on-error: true
         if: ${{ !inputs.dry_run && env.MAIL_USERNAME != '' && steps.mercado.outputs.adiado != 'true' }}
         # Fixado por SHA de COMMIT, nao por tag. Esta action e de terceiro e
         # recebe MAIL_PASSWORD_OILANDGAS: uma tag e mutavel, e mover `v6`
@@ -145,7 +150,7 @@ jobs:
         # `secure: true`, TLS implicito, explicito aqui). `from` passou a levar
         # o endereco: so o nome dependia de o Gmail reescrever o remetente.
         uses: dawidd6/action-send-mail@23dcd4cda5c371c0d0ce1dc09d65d627bf91018d # v25
-        with:
+        with: &email_do_dia
           server_address: smtp.gmail.com
           server_port: 465
           secure: true
@@ -155,6 +160,15 @@ jobs:
           to: jmagomez@gmail.com
           from: "Dashboard Óleo & Gás <${{ secrets.MAIL_USERNAME }}>"
           html_body: file://email_body.html
+
+      - name: Espera antes da 2a tentativa de e-mail
+        if: ${{ steps.email.outcome == 'failure' }}
+        run: sleep 60
+
+      - name: Envia o e-mail (2a tentativa)
+        if: ${{ steps.email.outcome == 'failure' }}
+        uses: dawidd6/action-send-mail@23dcd4cda5c371c0d0ce1dc09d65d627bf91018d # v25
+        with: *email_do_dia
 
       - name: Guarda o relatorio da execucao
         if: always()
