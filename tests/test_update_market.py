@@ -915,3 +915,16 @@ def test_main_consulta_a_segunda_classe(dados, tmp_path, monkeypatch):
     monkeypatch.setattr(umd, "busca_cotacoes", lambda t: pedidos.extend(t) or {})
     umd.main(["--json", str(alvo)])
     assert "PBR-A" in pedidos
+
+
+def test_atualizado_em_usa_a_data_de_brasilia(dados, tmp_path, monkeypatch):
+    """A carga de 29/12/2026 rodou as 23h57 de Brasilia (02h57 UTC do dia 30) e o
+    painel disse "atualizados em 30/12/2026"."""
+    monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 30, 2, 57, tzinfo=timezone.utc))
+    alvo = _arquivo(dados, tmp_path, "2026-12-28")
+    cotacoes = {e["ticker"]: dict(e["mercado"]) for e in dados["empresas"]}
+    cotacoes["XOM"]["preco_acao"] = round(cotacoes["XOM"]["preco_acao"] * 1.01, 2)
+    monkeypatch.setattr(umd, "busca_cotacoes", lambda _t: copy.deepcopy(cotacoes))
+    assert umd.main(["--json", str(alvo)]) == 0
+    referencia = json.loads(alvo.read_text(encoding="utf-8"))["referencia"]
+    assert referencia["atualizado_em"] == "2026-12-29"

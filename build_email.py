@@ -28,6 +28,7 @@ import statistics
 from pathlib import Path
 
 import build_dashboard as bd
+from calendario_nyse import BRASILIA
 
 BASE = Path(__file__).resolve().parent
 OUT = BASE / "email_body.html"
@@ -282,7 +283,7 @@ def rotulo_pregao(iso):
 
 
 def data_br(iso):
-    """"2026-12-25" vira "25/12/2026"; "2026-12-25T02:44:22+00:00" vira "25/12/2026 02:44 UTC".
+    """"2026-12-25" vira "25/12/2026"; "2026-12-25T02:44:22+00:00" vira "24/12/2026, 23h44 (Brasília)".
 
     Texto que nao e data volta como veio.
     """
@@ -292,9 +293,9 @@ def data_br(iso):
         return str(iso)
     if "T" not in str(iso):
         return quando.strftime("%d/%m/%Y")
-    if quando.tzinfo is not None:
-        quando = quando.astimezone(dt.timezone.utc)
-    return quando.strftime("%d/%m/%Y %H:%M UTC")
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=dt.timezone.utc)
+    return quando.astimezone(BRASILIA).strftime("%d/%m/%Y, %Hh%M (Brasília)")
 
 
 def montar(relatorio, data, pages_url=""):
