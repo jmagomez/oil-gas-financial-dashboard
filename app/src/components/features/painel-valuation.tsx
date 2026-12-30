@@ -139,10 +139,10 @@ export function PainelValuation() {
                   corte iminente — mas sustentado por vários períodos, significa.{' '}
                 </>
               )}
-              <b>O yield da Petrobras é uma faixa, não um número.</b> O próprio payload registra que
-              as fontes divergem entre ~5% e ~9% por metodologia (<i>forward</i> contra{' '}
-              <i>trailing</i>, PBR contra PBR.A) e pela política de proventos extraordinários.
-              Ranquear por este campo sem a ressalva produz conclusão errada com número certo.
+              <b>O yield da Petrobras muda muito com o critério.</b> Aqui ele é o dividendo pago nos
+              12 meses até o último balanço, como nas demais. Pela data ex, contam também proventos
+              pagos depois dele ou ainda a pagar: só em dezembro de 2026 a ação ficou ex de R$ 2,40,
+              fora desta conta. Antes de comparar com outra fonte, confira o critério dela.
             </>
           }
         >
