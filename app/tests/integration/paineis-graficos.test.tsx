@@ -120,10 +120,12 @@ describe('PainelValuation', () => {
     expect(screen.getByText('Dividend yield contra FCF yield')).toBeInTheDocument();
   });
 
-  it('carrega a ressalva de que o yield da Petrobras e uma faixa', async () => {
+  it('diz com que criterio o yield da Petrobras e calculado, sem faixa fixa', async () => {
     render(envolve(<PainelValuation />));
     await screen.findByText('Dividend yield contra FCF yield');
-    expect(screen.getByText(/é uma faixa, não um número/)).toBeInTheDocument();
+    expect(screen.getByText(/muda muito com o critério/)).toBeInTheDocument();
+    // "~5% a ~9%" ficou na tela depois de vencer: 12,1% pela data ex em 29/12/2026.
+    expect(screen.queryByText(/~5%/)).not.toBeInTheDocument();
   });
 
   it('diz que os dados de mercado sao snapshot, nao fechamento do ano fiscal', async () => {
