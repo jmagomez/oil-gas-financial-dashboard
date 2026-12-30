@@ -17,7 +17,9 @@ export function TabsList({ className, ...props }: ComponentPropsWithoutRef<typeo
         // inferior passa a cortar o meio da lista e a aba ativa perde a
         // referencia de "linha de base". As setas do Radix levam o foco para a
         // aba fora de vista e o browser rola ate ela.
-        'flex gap-1 overflow-x-auto border-b border-border',
+        // `overflow-y-hidden` porque `overflow-x: auto` sozinho torna o eixo Y
+        // rolavel tambem: 1px de sobra ja desenhava uma barra vertical.
+        'flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border',
         '[scrollbar-width:thin]',
         className,
       )}
@@ -33,13 +35,14 @@ export function TabsTrigger({
   return (
     <RadixTabs.Trigger
       className={cn(
-        'relative -mb-px shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium text-muted',
+        'relative shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium text-muted',
         'transition-colors hover:text-fg',
         // A aba ativa e marcada por COR e por uma barra inferior: cor sozinha
-        // nao serve a quem nao distingue matiz (WCAG 1.4.1).
+        // nao serve a quem nao distingue matiz (WCAG 1.4.1). A barra fica DENTRO
+        // da aba: com margem e deslocamento de -1px, a rolagem da lista a cortava.
         'data-[state=active]:text-fg',
         'data-[state=active]:after:absolute data-[state=active]:after:inset-x-0',
-        'data-[state=active]:after:-bottom-px data-[state=active]:after:h-0.5',
+        'data-[state=active]:after:bottom-0 data-[state=active]:after:h-0.5',
         'data-[state=active]:after:bg-accent data-[state=active]:after:content-[""]',
         className,
       )}

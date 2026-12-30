@@ -10,10 +10,10 @@ import {
   percentual,
   multiplo,
   trimestreCurto,
-  data,
   AUSENTE,
   ordenaTrimestres,
 } from '@/lib/formatters';
+import { rotuloDosPrecos } from '@/lib/referencia';
 
 export function PainelComparativo() {
   // Payload ENRIQUECIDO, nao o curado. A coluna EV/EBITDA precisa de
@@ -87,8 +87,8 @@ export function PainelComparativo() {
       <Card>
         <CardTitle>Comparativo — ano fiscal {anoFiscal}</CardTitle>
         <CardNote className="mt-1">
-          Dados v{payload.referencia.versao_dados}, atualizados em{' '}
-          {data(payload.referencia.atualizado_em)}. Valores em US$ milhões.
+          Versão {payload.referencia.versao_dados} · {rotuloDosPrecos(payload.referencia)}. Valores
+          em US$ milhões.
         </CardNote>
 
         <RegiaoRolavel rotulo="Tabela comparativa das empresas" className="mt-3">

@@ -173,4 +173,13 @@ describe('PainelPerfil', () => {
     expect(screen.getByText(/Posição relativa, não magnitude/)).toBeInTheDocument();
     expect(screen.getByText(/Ele pontua múltiplo baixo como alto/)).toBeInTheDocument();
   });
+
+  it('o lider do eixo Valuation sai do payload, nao do texto', async () => {
+    // O texto dizia "a Petrobras aparece com 100"; em 30/12/2026 era a Equinor.
+    // Nesta fixture a maior nota e a da BP (84,6).
+    render(envolve(<PainelPerfil />));
+    const nota = await screen.findByText(/Ele pontua múltiplo baixo como alto/);
+    expect(nota).toHaveTextContent('a maior nota é a da BP');
+    expect(nota).not.toHaveTextContent('Petrobras');
+  });
 });
