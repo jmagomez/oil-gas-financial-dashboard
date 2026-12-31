@@ -258,30 +258,9 @@ def saldo_nao_controladores(empresa, period_key):
     )
 
 
-def derivar_periodo(empresa, period_key, ttm=None):
-    """Indicadores derivados de um período (anual ou q_recente).
-
-    No trimestre, os indicadores que dividem fluxo por estoque ou por market cap
-    (ND/EBITDA, FCF yield, cobertura de dividendo) usam o TTM quando ele existe
-    -- ver `calcular_ttm`. O ano fiscal ja e um periodo de 12 meses e nao
-    precisa de ajuste.
-    """
+def _producao_usada(empresa, period_key):
+    """Producao que entra nos indicadores por boe, e de onde ela veio."""
     p = empresa[period_key]
-    m = empresa["mercado"]
-    if period_key == "q_recente":
-        dias = dias_do_trimestre(p.get("trimestre"))
-    else:
-        dias = dias_do_ano(str(p["ano"]))
-    fator = FATOR_ANUAL[period_key]
-
-    receita = p.get("receita")
-    ebitda = p.get("ebitda")
-    fcf = p.get("fcf")
-    fco = p.get("fluxo_caixa_operacional")
-    capex = p.get("capex")
-    nd = p.get("divida_liquida")
-    market_cap = m.get("market_cap")
-
     # Produção: se o período não tiver produção informada, usa a do trimestre
     # mais recente como proxy (caso Equinor FY2025) e sinaliza.
     prod = p.get("producao_kboed")
@@ -312,44 +291,45 @@ def derivar_periodo(empresa, period_key, ttm=None):
             (empresa.get("proveniencia") or {}).get("producao_kboed") or {}
         ).get("trimestre_do_dado")
         prod_defasada = bool(prod_periodo) and prod_periodo != p.get("trimestre")
+    return {"valor": prod, "proxy": prod_proxy, "periodo": prod_periodo, "defasada": prod_defasada}
 
-    # Base de 12 meses. TTM quando disponivel; x4 so como fallback explicito,
-    # e o campo `base_12m` registra qual foi usada para o leitor saber.
-    usa_ttm = period_key == "q_recente" and ttm is not None
-    if usa_ttm and ttm.get("ebitda") is not None:
+
+def _base_12_meses(p, period_key, ttm):
+    """(ebitda, base, fcf, base) em 12 meses.
+
+    TTM quando disponivel; x4 so como fallback explicito, e o campo `base_12m`
+    registra qual foi usada para o leitor saber.
+    """
+    fator = FATOR_ANUAL[period_key]
+    sem_ttm = "x4" if period_key == "q_recente" else "fy"
+    ebitda, fcf = p.get("ebitda"), p.get("fcf")
+    if ttm and ttm.get("ebitda") is not None:
         ebitda_anual, base_ebitda = ttm["ebitda"], "ttm"
     else:
         ebitda_anual = None if ebitda is None else ebitda * fator
-        base_ebitda = "x4" if period_key == "q_recente" else "fy"
-    if usa_ttm and ttm.get("fcf") is not None:
+        base_ebitda = sem_ttm
+    if ttm and ttm.get("fcf") is not None:
         fcf_anual, base_fcf = ttm["fcf"], "ttm"
     else:
         fcf_anual = None if fcf is None else fcf * fator
-        base_fcf = "x4" if period_key == "q_recente" else "fy"
+        base_fcf = sem_ttm
+    return ebitda_anual, base_ebitda, fcf_anual, base_fcf
 
-    # Barris de óleo equivalente no período (mil boe/d -> boe totais).
-    boe_periodo = None if prod is None else prod * 1000.0 * dias
-    # Barris/dia (para EV por boe/d).
-    boed = None if prod is None else prod * 1000.0
 
-    # EV = market cap + divida liquida + nao controladores. O EBITDA e
-    # consolidado a 100%: sem a fatia dos minoritarios no numerador, o multiplo
-    # subestima quem tem subsidiaria relevante com socio -- na BP, US$ 17,4 bi
-    # (16% do market cap) em 30/09/2026. No ano fiscal o saldo e o do 4T.
-    nci = saldo_nao_controladores(empresa, period_key)
-    ev = None if (market_cap is None or nd is None) else market_cap + nd + (nci or 0)
+def _distribuicao_12_meses(ttm):
+    """Dividendos e recompras pagos na janela TTM; tudo None sem ela."""
     # Remuneracao ao acionista EM CAIXA, nos 12 meses (so no trimestre, e so
     # com a janela TTM completa). Totais da companhia sobre o market cap da
     # companhia: nao ha razao de ADR na conta -- ao contrario do dividend yield
     # de mercado, que na Shell vinha 2x menor (dividendo por ordinaria sobre o
     # preco do ADS, que vale duas). Ver update_fundamentals.CAMPOS_DISTRIBUICAO.
     div_12m = rec_12m = dist_12m = None
-    if usa_ttm:
+    if ttm:
         div_12m = ttm.get("dividendos_pagos")
         rec_12m = ttm.get("recompras")
         if div_12m is not None and rec_12m is not None:
             dist_12m = div_12m + rec_12m
-    fco_12m = ttm.get("fluxo_caixa_operacional") if usa_ttm else None
+    fco_12m = ttm.get("fluxo_caixa_operacional") if ttm else None
     # Quanto das recompras de 12 meses saiu num trimestre so. Na Equinor, a
     # recompra da fatia do Estado noruegues (aprovada na assembleia de maio)
     # sai de uma vez: na serie do Yahoo, 4.712 no 3T25 e 3.137 no 3T26, contra
@@ -357,23 +337,81 @@ def derivar_periodo(empresa, period_key, ttm=None):
     # resgate do Estado por janela --, mas o leitor precisa saber que o yield de
     # 12 meses NAO se repete trimestre a trimestre.
     concentracao = None
-    if usa_ttm and rec_12m and ttm.get("recompras_maior_trimestre") is not None:
+    if ttm and rec_12m and ttm.get("recompras_maior_trimestre") is not None:
         concentracao = ttm["recompras_maior_trimestre"] / rec_12m * 100.0
-    # Brent medio do MESMO periodo do dado: o trimestre da empresa, ou o ano.
-    preco_brent = (
-        brent.media_trimestre(p.get("trimestre")) if period_key == "q_recente" else brent.media_ano(p["ano"])
-    )
+    return {
+        "dividendos": div_12m,
+        "recompras": rec_12m,
+        "total": dist_12m,
+        "fco": fco_12m,
+        "concentracao_recompras": concentracao,
+    }
 
+
+def _dividendo_de_referencia(div_12m, market_cap, dividend_yield_pct):
+    """(dividendo anual, base) para a cobertura."""
     # Base do dividendo para a cobertura: o PAGO quando existe; senao a
     # estimativa market cap x yield de mercado -- e o payload diz qual foi.
     if div_12m is not None:
         dividendos, base_dividendo = div_12m, "caixa_12m"
     else:
         dividendos = div(
-            None if market_cap is None else market_cap * (m.get("dividend_yield_pct") or 0.0),
+            None if market_cap is None else market_cap * (dividend_yield_pct or 0.0),
             100.0,
         )
         base_dividendo = "estimado_yield_mercado"
+    return dividendos, base_dividendo
+
+
+def derivar_periodo(empresa, period_key, ttm=None):
+    """Indicadores derivados de um período (anual ou q_recente).
+
+    No trimestre, os indicadores que dividem fluxo por estoque ou por market cap
+    (ND/EBITDA, FCF yield, cobertura de dividendo) usam o TTM quando ele existe
+    -- ver `calcular_ttm`. O ano fiscal ja e um periodo de 12 meses e nao
+    precisa de ajuste.
+    """
+    p = empresa[period_key]
+    m = empresa["mercado"]
+    if period_key == "q_recente":
+        dias = dias_do_trimestre(p.get("trimestre"))
+    else:
+        dias = dias_do_ano(str(p["ano"]))
+
+    receita = p.get("receita")
+    ebitda = p.get("ebitda")
+    fcf = p.get("fcf")
+    fco = p.get("fluxo_caixa_operacional")
+    capex = p.get("capex")
+    nd = p.get("divida_liquida")
+    market_cap = m.get("market_cap")
+
+    prod = _producao_usada(empresa, period_key)
+
+    # So o trimestre usa a janela movel; o ano fiscal ja tem 12 meses.
+    ttm = ttm if period_key == "q_recente" else None
+    ebitda_anual, base_ebitda, fcf_anual, base_fcf = _base_12_meses(p, period_key, ttm)
+
+    # Barris de óleo equivalente no período (mil boe/d -> boe totais).
+    boe_periodo = None if prod["valor"] is None else prod["valor"] * 1000.0 * dias
+    # Barris/dia (para EV por boe/d).
+    boed = None if prod["valor"] is None else prod["valor"] * 1000.0
+
+    # EV = market cap + divida liquida + nao controladores. O EBITDA e
+    # consolidado a 100%: sem a fatia dos minoritarios no numerador, o multiplo
+    # subestima quem tem subsidiaria relevante com socio -- na BP, US$ 17,4 bi
+    # (16% do market cap) em 30/09/2026. No ano fiscal o saldo e o do 4T.
+    nci = saldo_nao_controladores(empresa, period_key)
+    ev = None if (market_cap is None or nd is None) else market_cap + nd + (nci or 0)
+    dist = _distribuicao_12_meses(ttm)
+    # Brent medio do MESMO periodo do dado: o trimestre da empresa, ou o ano.
+    preco_brent = (
+        brent.media_trimestre(p.get("trimestre")) if period_key == "q_recente" else brent.media_ano(p["ano"])
+    )
+
+    dividendos, base_dividendo = _dividendo_de_referencia(
+        dist["dividendos"], market_cap, m.get("dividend_yield_pct")
+    )
 
     return {
         # Margem líquida recalculada a partir dos campos primários. Ver
@@ -383,7 +421,7 @@ def derivar_periodo(empresa, period_key, ttm=None):
         # Qual base de 12 meses alimentou os ratios: "ttm", "x4" ou "fy".
         "base_12m_ebitda": base_ebitda,
         "base_12m_fcf": base_fcf,
-        "janela_ttm": (ttm or {}).get("janela") if usa_ttm else None,
+        "janela_ttm": ttm.get("janela") if ttm else None,
         # Alavancagem: dívida líquida sobre EBITDA anualizado.
         "nd_ebitda_x": arred(div(nd, ebitda_anual)),
         # Quanto do EBITDA vira caixa livre.
@@ -393,14 +431,14 @@ def derivar_periodo(empresa, period_key, ttm=None):
         # Valores em US$ milhões -> US$ por barril equivalente.
         "receita_por_boe_usd": arred(div(None if receita is None else receita * 1e6, boe_periodo)),
         "ebitda_por_boe_usd": arred(div(None if ebitda is None else ebitda * 1e6, boe_periodo)),
-        "producao_proxy": prod_proxy,
+        "producao_proxy": prod["proxy"],
         # Trimestre a que pertence a producao usada, e se ele difere do periodo.
-        "producao_periodo_do_dado": prod_periodo,
-        "producao_defasada": prod_defasada,
+        "producao_periodo_do_dado": prod["periodo"],
+        "producao_defasada": prod["defasada"],
         # Produção efetivamente usada nos indicadores por boe. Sem isso o CSV
         # mostrava a coluna de produção VAZIA ao lado de um US$/boe calculado
         # com o proxy do trimestre — quem lesse a planilha não teria como saber.
-        "producao_usada_kboed": prod,
+        "producao_usada_kboed": prod["valor"],
         "dias_periodo": dias,
         "ev": arred(ev, 0),
         # Se o EV acima inclui nao controladores. Falso = saldo ausente na fonte,
@@ -422,7 +460,7 @@ def derivar_periodo(empresa, period_key, ttm=None):
         "fcf_yield_pct": arred(pct(fcf_anual, market_cap)),
         "dividendos_estimados": arred(dividendos, 0),
         # % das recompras de 12 meses concentrada no maior trimestre da janela.
-        "concentracao_recompras_pct": arred(concentracao, 0),
+        "concentracao_recompras_pct": arred(dist["concentracao_recompras"], 0),
         # Brent medio do periodo (EIA). Contexto de preco: sem ele, margem de
         # 2026 contra 2025 parece desempenho e e, em boa parte, petroleo.
         "brent_medio_usd": preco_brent,
@@ -437,15 +475,15 @@ def derivar_periodo(empresa, period_key, ttm=None):
         ),
         "base_dividendo": base_dividendo,
         # Dividendos PAGOS em 12 meses / market cap. Imune a razao de ADR.
-        "dividend_yield_caixa_pct": arred(pct(div_12m, market_cap)),
+        "dividend_yield_caixa_pct": arred(pct(dist["dividendos"], market_cap)),
         # (Dividendos + recompras) em 12 meses / market cap: o retorno em caixa
         # que as majors efetivamente entregam. Shell, XOM e CVX devolvem a maior
         # parte por recompra; medir so dividendo as subestima.
-        "shareholder_yield_pct": arred(pct(dist_12m, market_cap)),
+        "shareholder_yield_pct": arred(pct(dist["total"], market_cap)),
         # Fracao do FCO devolvida ao acionista -- a metrica que as proprias
         # companhias guiam (Shell: 40-50% do FCO; BP: 30-40%).
-        "distribuicao_fco_pct": arred(pct(dist_12m, fco_12m)),
-        "recompras_12m": arred(rec_12m, 0),
+        "distribuicao_fco_pct": arred(pct(dist["total"], dist["fco"])),
+        "recompras_12m": arred(dist["recompras"], 0),
         # Quantas vezes o FCF cobre o dividendo estimado (>1 = dividendo pago com
         # caixa próprio). Não existe um "payout sobre FCF" ao lado porque ele seria
         # 100 ÷ cobertura: a mesma informação ocupando uma segunda coluna da tabela,

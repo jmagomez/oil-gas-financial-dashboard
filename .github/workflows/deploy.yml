@@ -58,6 +58,7 @@ jobs:
     # Coleta que falhou nao comitou nada: nao ha o que publicar.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: pages-build
       cancel-in-progress: true
@@ -138,6 +139,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Fila, nunca cancelamento: ver o comentario acima.
     concurrency:
       group: pages-deploy

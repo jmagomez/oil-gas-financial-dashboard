@@ -17,6 +17,7 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
 
+import mercado_comum  # noqa: E402
 import update_market_data as umd  # noqa: E402
 
 SNAPSHOT = RAIZ / "tests" / "fixtures" / "indicadores_snapshot.json"
@@ -145,7 +146,7 @@ def test_faixa_plausivel_do_yield_nao_se_confunde_com_a_faixa_absoluta():
     Confundir as duas foi o que deixou o buraco: FAIXAS comeca em 0.0 porque
     yield zero existe, e esse piso nao serve para julgar uma divisao.
     """
-    assert umd.FAIXAS["dividend_yield_pct"][0] == 0.0
+    assert mercado_comum.FAIXAS["dividend_yield_pct"][0] == 0.0
     assert umd.YIELD_PLAUSIVEL_PCT[0] > 0.0
 
 
