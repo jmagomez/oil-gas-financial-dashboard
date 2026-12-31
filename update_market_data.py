@@ -57,7 +57,7 @@ from typing import Any
 import build_dashboard as bd
 import escrita_cirurgica as ec
 from calendario_nyse import BRASILIA, NOVA_YORK, pregao_aberto, ultimo_pregao_encerrado
-from mercado_comum import FAIXAS, SEGUNDA_CLASSE, arredonda, soma_classes, valida
+from mercado_comum import SEGUNDA_CLASSE, arredonda, soma_classes, valida
 from mercado_comum import formata_numero as _formata_numero
 from mercado_comum import primeiro_numero as _primeiro
 
