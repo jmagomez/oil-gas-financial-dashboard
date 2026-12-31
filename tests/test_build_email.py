@@ -323,3 +323,9 @@ def test_data_da_carga_e_do_mercado_e_nao_dos_fundamentos(relatorio, dados):
     h = be.montar(relatorio, dados)
     assert "Dados de mercado atualizados em 29/12/2026." in h
     assert "base atualizada" not in h
+
+
+def test_campo_ausente_na_fonte_abre_o_alerta():
+    aviso = be.bloco_alertas({"ausencias": [
+        {"ticker": "BP", "campo": "pe", "motivo": "campo ausente na resposta da fonte", "mantido": 13.0}]})
+    assert "Exige atenção: 1" in aviso and "BP · pe" in aviso and "pregão anterior" in aviso
