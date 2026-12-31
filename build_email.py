@@ -99,6 +99,11 @@ def bloco_alertas(relatorio):
             f"{html.escape(str(r['valor']))} recusado — {html.escape(r['motivo'])} "
             f"(mantido {html.escape(str(r['mantido']))})"
         )
+    for a in relatorio.get("ausencias", []):
+        linhas.append(
+            f"<b>{html.escape(a['ticker'])} · {html.escape(a['campo'])}</b>: a fonte não trouxe o campo; "
+            f"o número exibido ({html.escape(str(a['mantido']))}) é o de um pregão anterior"
+        )
     for f in relatorio.get("falhas", []):
         linhas.append(f"<b>{html.escape(f['ticker'])}</b>: {html.escape(f['motivo'])}")
     linhas += [texto_descarte_novo(d) for d in relatorio.get("descartes", []) if d.get("novo")]
