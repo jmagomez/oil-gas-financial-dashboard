@@ -266,6 +266,15 @@ def test_campo_invalido_mantem_valor_anterior(dados):
     assert any(r["campo"] == "preco_acao" for r in rel.rejeicoes)
 
 
+def test_campo_que_a_fonte_deixa_de_publicar_vai_para_o_alerta(dados):
+    """Prejuizo em 12 meses: o Yahoo omite o P/E. O anterior fica, mas nao calado."""
+    antes = dados["empresas"][0]["mercado"]
+    finais, rel = umd.aplica_cotacoes(dados, {"XOM": dict(antes, pe=None)})
+    assert finais["XOM"]["pe"] == antes["pe"]
+    assert [(a["ticker"], a["campo"], a["mantido"]) for a in rel.ausencias] == [("XOM", "pe", antes["pe"])]
+    assert rel.para_json()["ausencias"] == rel.ausencias and "XOM   pe" in rel.resumo()
+
+
 def test_ticker_sem_resposta_mantem_bloco_inteiro(dados):
     finais, rel = umd.aplica_cotacoes(dados, {})
     for empresa in dados["empresas"]:

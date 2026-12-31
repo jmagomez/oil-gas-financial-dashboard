@@ -113,6 +113,8 @@ class Relatorio:
     rejeicoes: list[dict[str, Any]] = field(default_factory=list)
     falhas: list[dict[str, Any]] = field(default_factory=list)
     descartes: list[dict[str, Any]] = field(default_factory=list)
+    # Campo que veio vazio da fonte e tinha valor: o anterior fica, mas o e-mail avisa.
+    ausencias: list[dict[str, Any]] = field(default_factory=list)
     tickers_ok: list[str] = field(default_factory=list)
     # {ticker: variacao % do ultimo pregao, como a fonte informa}. Nao vai para
     # o JSON: e retrato do dia, so o e-mail usa. Ver `variacao_ultimo_pregao`.
@@ -184,6 +186,10 @@ class Relatorio:
                     f"  {d_['ticker']:<5} {d_['campo']:<20} fonte {d_['valor_fonte']!r}, caixa "
                     f"{d_['valor_caixa']!r} ({'NOVO' if d_['novo'] else 'ja conhecido'}): {d_['motivo']}"
                 )
+        if self.ausencias:
+            linhas.append(f"{len(self.ausencias)} campo(s) que a fonte nao trouxe (mantido o anterior):")
+            for a_ in self.ausencias:
+                linhas.append(f"  {a_['ticker']:<5} {a_['campo']:<20} mantido {a_['mantido']!r}")
         if self.falhas:
             linhas.append(f"{len(self.falhas)} ticker(s) sem dado:")
             for f_ in self.falhas:
@@ -198,6 +204,7 @@ class Relatorio:
             "rejeicoes": self.rejeicoes,
             "falhas": self.falhas,
             "descartes": self.descartes,
+            "ausencias": self.ausencias,
             "variacao_dia": self.variacao_dia,
             "pregao": self.pregao,
         }
@@ -649,6 +656,7 @@ def aplica_cotacoes(
             rel.variacao_dia[ticker] = recebido["var_dia_pct"]
 
         houve_campo_valido = False
+        ausentes: list[tuple[str, str, Any]] = []
         for campo in ORDEM_MERCADO:
             bruto = recebido.get(campo)
             anterior = atual.get(campo)
@@ -689,6 +697,8 @@ def aplica_cotacoes(
             if not ok:
                 if bruto is not None:
                     rel.rejeitou(ticker, campo, bruto, motivo, anterior)
+                elif anterior is not None:
+                    ausentes.append((campo, motivo, anterior))
                 continue
             houve_campo_valido = True
             novo = arredonda(campo, float(bruto))
@@ -698,6 +708,12 @@ def aplica_cotacoes(
 
         if houve_campo_valido:
             rel.tickers_ok.append(ticker)
+            # O Yahoo omite o P/E de quem deu prejuizo em 12 meses. Manter o anterior
+            # calado deixaria um multiplo velho ao lado do preco de hoje, para sempre.
+            for campo, motivo, anterior in ausentes:
+                rel.ausencias.append(
+                    {"ticker": ticker, "campo": campo, "motivo": motivo, "mantido": anterior}
+                )
         else:
             rel.falhou(ticker, "nenhum campo passou na validacao; bloco mantido")
 
