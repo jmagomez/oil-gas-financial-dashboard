@@ -10,6 +10,8 @@ import copy
 import difflib
 import json
 import re
+import sys
+import types
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -489,7 +491,10 @@ def _empresa_minima(trimestres):
     *antes, ultimo = trimestres
     return {
         "q_recente": {"trimestre": "Q3 2026", "dividendos_pagos": ultimo},
-        "historico": [{"periodo": f"p{i}", "dividendos_pagos": v} for i, v in enumerate(antes)],
+        "historico": [
+            {"periodo": p, "dividendos_pagos": v}
+            for p, v in zip(["2025-Q3", "2025-Q4", "2026-Q1", "2026-Q2"][-len(antes):], antes, strict=True)
+        ],
     }
 
 
@@ -938,3 +943,26 @@ def test_atualizado_em_usa_a_data_de_brasilia(dados, tmp_path, monkeypatch):
     assert umd.main(["--json", str(alvo)]) == 0
     referencia = json.loads(alvo.read_text(encoding="utf-8"))["referencia"]
     assert referencia["atualizado_em"] == "2026-12-29"
+
+
+# ---------------------------------------------------------------------------
+# Repeticao so de quem faltou
+# ---------------------------------------------------------------------------
+def test_ticker_sem_resposta_e_tentado_de_novo_sem_reconsultar_os_outros(monkeypatch):
+    """Com um so ticker fora, nao havia segunda tentativa: o preco velho ficava no
+    arquivo com a data do pregao novo."""
+    pedidos: list[str] = []
+
+    class Ticker:
+        def __init__(self, simbolo):
+            pedidos.append(simbolo)
+            falha = simbolo == "BP" and pedidos.count("BP") == 1
+            self.info = {} if falha else {"regularMarketPrice": 10.0, "marketCap": 5e10}
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=Ticker))
+    esperas: list[float] = []
+    monkeypatch.setattr(umd.time, "sleep", esperas.append)
+    saida = umd.busca_cotacoes(["XOM", "BP"])
+    assert set(saida) == {"XOM", "BP"}
+    assert pedidos == ["XOM", "BP", "BP"]
+    assert esperas == [umd.ESPERA_ENTRE_TENTATIVAS_S[0]]

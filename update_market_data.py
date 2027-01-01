@@ -179,7 +179,7 @@ class Relatorio:
 # ---------------------------------------------------------------------------
 # Camada de rede (unico ponto que fala com a internet)
 # ---------------------------------------------------------------------------
-# Tentativas extras quando NENHUM ticker responde na primeira consulta (ver
+# Tentativas extras para os tickers que nao responderam na primeira consulta (ver
 # docstring de `busca_cotacoes`). Cada posicao e a espera, em segundos, antes
 # da proxima tentativa -- duas tentativas extras, nao mais: o workflow nao tem
 # timeout proprio, mas esperar minutos a mais por um bloqueio que pode nao ser
@@ -205,8 +205,8 @@ def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, float | None]]:
     (variavel por runner) do que com a taxa de pedido deste script (sao so 7
     tickers).
 
-    Por isso esta funcao tenta a CONSULTA INTEIRA de novo, com espera, antes
-    de devolver vazio -- mas SEM ilusao sobre o que isso resolve: se o
+    Por isso esta funcao tenta de novo os tickers que faltaram, com espera,
+    antes de devolver -- mas SEM ilusao sobre o que isso resolve: se o
     bloqueio for por IP, tentar de novo no MESMO runner (mesmo IP, mesmo
     processo) nao muda o IP nem o crumb negociado, so gasta
     `sum(ESPERA_ENTRE_TENTATIVAS_S)` segundos a mais. A segunda tentativa so
@@ -225,9 +225,9 @@ def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, float | None]]:
             "yfinance nao instalado. Rode: pip install -r requirements-market.txt"
         ) from None
 
-    def _consulta_uma_vez() -> dict[str, dict[str, float | None]]:
+    def _consulta_uma_vez(pendentes: list[str]) -> dict[str, dict[str, float | None]]:
         saida: dict[str, dict[str, float | None]] = {}
-        for ticker in tickers:
+        for ticker in pendentes:
             try:
                 info = yfinance.Ticker(ticker).info or {}
             except Exception as exc:  # pragma: no cover - depende da rede
@@ -239,16 +239,20 @@ def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, float | None]]:
             saida[ticker] = extrai_campos(info)
         return saida
 
-    saida = _consulta_uma_vez()  # pragma: no cover - depende da rede
-    for tentativa, espera in enumerate(ESPERA_ENTRE_TENTATIVAS_S, start=1):  # pragma: no cover - depende da rede
-        if saida:
+    # Repete so quem faltou. Antes a repeticao exigia que TODOS falhassem: com um
+    # ticker fora, a carga gravava `pregao_mercado` de hoje, a proxima execucao via
+    # "ja esta no arquivo" e o preco velho dele ficava ate o pregao seguinte.
+    saida = _consulta_uma_vez(tickers)
+    for tentativa, espera in enumerate(ESPERA_ENTRE_TENTATIVAS_S, start=1):
+        pendentes = [t for t in tickers if t not in saida]
+        if not pendentes:
             break
         print(
-            f"  ! nenhum ticker respondeu (possivel rate limit do crumb do Yahoo); "
+            f"  ! sem resposta: {', '.join(pendentes)} (possivel rate limit do crumb do Yahoo); "
             f"nova tentativa em {espera:.0f}s ({tentativa}/{len(ESPERA_ENTRE_TENTATIVAS_S)})"
         )
         time.sleep(espera)
-        saida = _consulta_uma_vez()
+        saida.update(_consulta_uma_vez(pendentes))
     return saida
 
 
