@@ -243,7 +243,7 @@ def calcular_ttm(empresa):
     """
     hist = empresa.get("historico") or []
     janela = hist[-3:] + [empresa["q_recente"]]
-    rotulos = [x.get("periodo") or x.get("trimestre") for x in janela]
+    rotulos = [h.get("periodo") for h in hist[-3:]] + [empresa["q_recente"].get("trimestre")]
     # Contar quatro linhas nao basta: sem o 2T26 na serie, a soma ia do 3T25 ao 3T26
     # pulando um trimestre e saia com o rotulo de 12 meses.
     if len(janela) < 4 or not _sao_consecutivos(rotulos):
