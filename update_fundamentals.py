@@ -504,6 +504,8 @@ def coleta_bruto(income, cashflow, balance) -> dict[str, Any] | None:
     # permite ROE e ROA em base anual, comparaveis com o ano fiscal ao lado.
     ttm_lucro = 0.0
     trimestres_somados = 0
+    indices = [c.year * 4 + (c.month - 1) // 3 for c in list(income.columns)[:4]]
+    seguidos = all(a - b == 1 for a, b in zip(indices, indices[1:], strict=False))
     for col in list(income.columns)[:4]:
         v = _valor(income, LINHAS["lucro_liquido"], col)
         if v is None:
@@ -533,7 +535,7 @@ def coleta_bruto(income, cashflow, balance) -> dict[str, Any] | None:
     return {
         "fim": fim,
         "linhas": {k: (v / 1e6 if v is not None else None) for k, v in linhas.items()},
-        "ttm": ({"lucro_liquido": ttm_lucro / 1e6} if trimestres_somados == 4 else {}),
+        "ttm": ({"lucro_liquido": ttm_lucro / 1e6} if trimestres_somados == 4 and seguidos else {}),
         "anteriores": anteriores,
     }
 
