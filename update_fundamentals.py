@@ -704,6 +704,142 @@ def valida_coerencia(bloco: dict[str, Any]) -> list[str]:
 # ---------------------------------------------------------------------------
 # Aplicacao
 # ---------------------------------------------------------------------------
+def _le_trimestre(
+    ticker: str, atual: dict[str, Any], bruto: dict[str, Any] | None, rel: Relatorio
+) -> dict[str, Any] | None:
+    """Trimestre da fonte, ou None se nao ha resposta ou se a moeda ou a escala nao conferem."""
+    if not bruto:
+        rel.falhas.append({"ticker": ticker, "detalhe": "sem resposta da fonte; bloco mantido"})
+        return None
+
+    # Moeda antes de qualquer outra coisa: um bloco na moeda errada passa em
+    # todas as demais checagens, porque elas sao invariantes a escala.
+    motivo_moeda = valida_moeda(bruto.get("moeda"))
+    if motivo_moeda:
+        rel.rejeicoes.append({"ticker": ticker, "campo": "moeda", "motivo": motivo_moeda})
+        rel.falhas.append({"ticker": ticker, "detalhe": f"{motivo_moeda}; trimestre descartado"})
+        return None
+
+    novo = monta_trimestre(bruto, ttm=bruto.get("ttm"))
+    motivo_escala = valida_escala(novo.get("receita"), atual.get("receita"))
+    if motivo_escala:
+        rel.rejeicoes.append({"ticker": ticker, "campo": "escala", "motivo": motivo_escala})
+        rel.falhas.append({"ticker": ticker, "detalhe": f"{motivo_escala}; trimestre descartado"})
+        return None
+    return novo
+
+
+def _confere_curado(
+    ticker: str, atual: dict[str, Any], novo: dict[str, Any], bruto: dict[str, Any], rel: Relatorio
+) -> None:
+    """Mesmo trimestre: nao sobrescreve, mas confere e reporta."""
+    for campo in ("receita", "lucro_liquido", "ebitda"):
+        antes, depois = atual.get(campo), novo.get(campo)
+        if None in (antes, depois) or not antes:
+            continue
+        if abs(depois - antes) / abs(antes) > 0.05:
+            motivo = f"curado {antes} vs fonte {depois} (>5%)"
+            causa = explica_ebitda(depois, bruto["linhas"]) if campo == "ebitda" else None
+            rel.divergencias.append({
+                "ticker": ticker, "campo": campo, "curado": antes, "fonte": depois,
+                "motivo": f"{motivo}; {causa}" if causa else motivo,
+            })
+    rel.sem_novidade.append({"ticker": ticker, "trimestre": atual["trimestre"]})
+
+
+def _aprova_trimestre(ticker: str, novo: dict[str, Any], bruto: dict[str, Any], rel: Relatorio) -> bool:
+    """Apaga de `novo` os campos fora da faixa e diz se o trimestre pode entrar."""
+    problemas = valida_campos(novo)
+    for campo, motivo in problemas:
+        rel.rejeicoes.append({"ticker": ticker, "campo": campo, "motivo": motivo})
+        novo[campo] = None
+
+    incoerencias = valida_coerencia(novo)
+    if incoerencias:
+        for aviso in incoerencias:
+            rel.rejeicoes.append({"ticker": ticker, "campo": "coerencia", "motivo": aviso})
+        # Coerencia quebrada derruba a empresa inteira: e sinal de que a
+        # fonte mudou de formato, e meio balanco errado e pior que nenhum.
+        rel.falhas.append({"ticker": ticker, "detalhe": "demonstracoes incoerentes; trimestre descartado"})
+        return False
+
+    if novo.get("receita") is None or novo.get("lucro_liquido") is None:
+        rel.falhas.append({"ticker": ticker, "detalhe": "receita ou lucro ausentes; trimestre descartado"})
+        return False
+
+    # O numero entra, mas o relatorio avisa: outra definicao de EBITDA na serie
+    # distorce EV/EBITDA e a base de 12 meses sem quebrar nenhuma checagem.
+    causa = explica_ebitda(novo.get("ebitda"), bruto["linhas"])
+    if causa:
+        rel.divergencias.append({
+            "ticker": ticker, "campo": "ebitda", "fonte": novo["ebitda"],
+            "curado": round(ebitda_contabil(bruto["linhas"])),
+            "motivo": f"{causa}; conferir com o release antes de confiar no trimestre {novo['trimestre']}",
+        })
+    return True
+
+
+def _historico_com_o_que_sai(
+    empresa: dict[str, Any], atual: dict[str, Any], bruto: dict[str, Any], rotulo: str
+) -> list[dict[str, Any]]:
+    """Historico com o trimestre que sai de q_recente e os anteriores que a fonte trouxe."""
+    historico = list(empresa.get("historico") or [])
+    ja_tem = {h.get("periodo") for h in historico}
+
+    # O trimestre que sai de q_recente e o dado CURADO: entra sempre e tem
+    # precedencia sobre a versao da fonte, se as duas existirem.
+    saindo = _para_historico(atual)
+    historico = [h for h in historico if h.get("periodo") != saindo["periodo"]]
+    historico.append(saindo)
+    ja_tem.add(saindo["periodo"])
+
+    # Backfill: trimestres anteriores que a fonte trouxe e ainda nao temos.
+    for anterior in bruto.get("anteriores") or []:
+        candidato = monta_trimestre(anterior)
+        periodo = rotulo_historico(candidato["trimestre"])
+        if periodo in ja_tem:
+            continue
+        if not e_mais_novo(rotulo, candidato["trimestre"]):
+            continue  # nao guarda no historico algo igual ou mais novo que q_recente
+        if valida_coerencia(candidato) or candidato.get("receita") is None:
+            continue  # backfill e conveniencia: na duvida, nao entra
+        historico.append(_para_historico(candidato))
+        ja_tem.add(periodo)
+
+    historico.sort(key=lambda h: ordem_trimestre(h.get("periodo", "")))
+    return historico
+
+
+def _proveniencia(
+    empresa: dict[str, Any], atual: dict[str, Any], bruto: dict[str, Any], hoje: date
+) -> dict[str, Any]:
+    """De onde veio cada bloco do trimestre novo, sem apagar a curadoria anterior."""
+    fundamentos = {
+        "fonte": bruto.get("fonte") or "Yahoo Finance (demonstracoes trimestrais)",
+        "coletado_em": hoje.isoformat(),
+        "campos": CAMPOS_DERIVAVEIS,
+    }
+    # Quando houve conversao de moeda, as taxas usadas ficam gravadas ao
+    # lado do numero. Um valor convertido sem a taxa e um valor que ninguem
+    # consegue refazer.
+    if bruto.get("conversao"):
+        fundamentos["conversao"] = bruto["conversao"]
+    # Atualiza SO as duas chaves que este passo produz. As outras (a curadoria
+    # de recompras da BP, a promocao do ano fiscal) documentam numeros que
+    # continuam no arquivo -- apaga-las deixaria o numero sem a origem.
+    prov_anterior = dict(empresa.get("proveniencia") or {})
+    prov_anterior.pop("preco_realizado", None)
+    return {
+        **prov_anterior,
+        "fundamentos": fundamentos,
+        "producao_kboed": {
+            "fonte": "release da empresa",
+            "trimestre_do_dado": atual["trimestre"],
+            "observacao": "carregado do trimestre anterior; atualizar a mao com o release",
+        },
+    }
+
+
 def aplica_fundamentos(
     dados: dict[str, Any],
     coletado: dict[str, dict[str, Any]],
@@ -723,127 +859,25 @@ def aplica_fundamentos(
         atual = empresa["q_recente"]
 
         bruto = coletado.get(ticker)
-        if not bruto:
-            rel.falhas.append({"ticker": ticker, "detalhe": "sem resposta da fonte; bloco mantido"})
+        novo = _le_trimestre(ticker, atual, bruto, rel)
+        if novo is None:
             continue
-
-        # Moeda antes de qualquer outra coisa: um bloco na moeda errada passa em
-        # todas as demais checagens, porque elas sao invariantes a escala.
-        motivo_moeda = valida_moeda(bruto.get("moeda"))
-        if motivo_moeda:
-            rel.rejeicoes.append({"ticker": ticker, "campo": "moeda", "motivo": motivo_moeda})
-            rel.falhas.append({"ticker": ticker, "detalhe": f"{motivo_moeda}; trimestre descartado"})
-            continue
-
-        novo = monta_trimestre(bruto, ttm=bruto.get("ttm"))
         rotulo = novo["trimestre"]
 
-        motivo_escala = valida_escala(novo.get("receita"), atual.get("receita"))
-        if motivo_escala:
-            rel.rejeicoes.append({"ticker": ticker, "campo": "escala", "motivo": motivo_escala})
-            rel.falhas.append({"ticker": ticker, "detalhe": f"{motivo_escala}; trimestre descartado"})
-            continue
-
         if not e_mais_novo(rotulo, atual["trimestre"]):
-            # Mesmo trimestre: nao sobrescreve, mas confere e reporta.
-            for campo in ("receita", "lucro_liquido", "ebitda"):
-                antes, depois = atual.get(campo), novo.get(campo)
-                if None in (antes, depois) or not antes:
-                    continue
-                if abs(depois - antes) / abs(antes) > 0.05:
-                    motivo = f"curado {antes} vs fonte {depois} (>5%)"
-                    causa = explica_ebitda(depois, bruto["linhas"]) if campo == "ebitda" else None
-                    rel.divergencias.append({
-                        "ticker": ticker, "campo": campo, "curado": antes, "fonte": depois,
-                        "motivo": f"{motivo}; {causa}" if causa else motivo,
-                    })
-            rel.sem_novidade.append({"ticker": ticker, "trimestre": atual["trimestre"]})
+            _confere_curado(ticker, atual, novo, bruto, rel)
             continue
-
-        problemas = valida_campos(novo)
-        for campo, motivo in problemas:
-            rel.rejeicoes.append({"ticker": ticker, "campo": campo, "motivo": motivo})
-            novo[campo] = None
-
-        incoerencias = valida_coerencia(novo)
-        if incoerencias:
-            for aviso in incoerencias:
-                rel.rejeicoes.append({"ticker": ticker, "campo": "coerencia", "motivo": aviso})
-            # Coerencia quebrada derruba a empresa inteira: e sinal de que a
-            # fonte mudou de formato, e meio balanco errado e pior que nenhum.
-            rel.falhas.append({"ticker": ticker, "detalhe": "demonstracoes incoerentes; trimestre descartado"})
+        if not _aprova_trimestre(ticker, novo, bruto, rel):
             continue
-
-        if novo.get("receita") is None or novo.get("lucro_liquido") is None:
-            rel.falhas.append({"ticker": ticker, "detalhe": "receita ou lucro ausentes; trimestre descartado"})
-            continue
-
-        # O numero entra, mas o relatorio avisa: outra definicao de EBITDA na serie
-        # distorce EV/EBITDA e a base de 12 meses sem quebrar nenhuma checagem.
-        causa = explica_ebitda(novo.get("ebitda"), bruto["linhas"])
-        if causa:
-            rel.divergencias.append({
-                "ticker": ticker, "campo": "ebitda", "fonte": novo["ebitda"],
-                "curado": round(ebitda_contabil(bruto["linhas"])),
-                "motivo": f"{causa}; conferir com o release antes de confiar no trimestre {rotulo}",
-            })
 
         # Producao nao sai de demonstracao financeira: preserva e marca.
         novo["producao_kboed"] = atual.get("producao_kboed")
 
-        historico = list(empresa.get("historico") or [])
-        ja_tem = {h.get("periodo") for h in historico}
-
-        # O trimestre que sai de q_recente e o dado CURADO: entra sempre e tem
-        # precedencia sobre a versao da fonte, se as duas existirem.
-        saindo = _para_historico(atual)
-        historico = [h for h in historico if h.get("periodo") != saindo["periodo"]]
-        historico.append(saindo)
-        ja_tem.add(saindo["periodo"])
-
-        # Backfill: trimestres anteriores que a fonte trouxe e ainda nao temos.
-        for anterior in bruto.get("anteriores") or []:
-            candidato = monta_trimestre(anterior)
-            periodo = rotulo_historico(candidato["trimestre"])
-            if periodo in ja_tem:
-                continue
-            if not e_mais_novo(rotulo, candidato["trimestre"]):
-                continue  # nao guarda no historico algo igual ou mais novo que q_recente
-            if valida_coerencia(candidato) or candidato.get("receita") is None:
-                continue  # backfill e conveniencia: na duvida, nao entra
-            historico.append(_para_historico(candidato))
-            ja_tem.add(periodo)
-
-        historico.sort(key=lambda h: ordem_trimestre(h.get("periodo", "")))
-        empresa["historico"] = historico
-
+        empresa["historico"] = _historico_com_o_que_sai(empresa, atual, bruto, rotulo)
         empresa["q_recente"] = {c: novo.get(c, atual.get(c)) for c in CAMPOS_TRIMESTRE}
         for c in CAMPOS_CURADOS_NAO_CARREGADOS:
             empresa["q_recente"][c] = None
-        fundamentos = {
-            "fonte": bruto.get("fonte") or "Yahoo Finance (demonstracoes trimestrais)",
-            "coletado_em": hoje.isoformat(),
-            "campos": CAMPOS_DERIVAVEIS,
-        }
-        # Quando houve conversao de moeda, as taxas usadas ficam gravadas ao
-        # lado do numero. Um valor convertido sem a taxa e um valor que ninguem
-        # consegue refazer.
-        if bruto.get("conversao"):
-            fundamentos["conversao"] = bruto["conversao"]
-        # Atualiza SO as duas chaves que este passo produz. As outras (a curadoria
-        # de recompras da BP, a promocao do ano fiscal) documentam numeros que
-        # continuam no arquivo -- apaga-las deixaria o numero sem a origem.
-        prov_anterior = dict(empresa.get("proveniencia") or {})
-        prov_anterior.pop("preco_realizado", None)
-        empresa["proveniencia"] = {
-            **prov_anterior,
-            "fundamentos": fundamentos,
-            "producao_kboed": {
-                "fonte": "release da empresa",
-                "trimestre_do_dado": atual["trimestre"],
-                "observacao": "carregado do trimestre anterior; atualizar a mao com o release",
-            },
-        }
+        empresa["proveniencia"] = _proveniencia(empresa, atual, bruto, hoje)
 
         rel.novos.append({
             "ticker": ticker, "de": atual["trimestre"], "para": rotulo,
