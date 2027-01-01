@@ -212,6 +212,22 @@ CAMPOS_FLUXO_TTM = [
 ]
 
 
+def _indice_trimestre(rotulo):
+    """"Q3 2026" ou "2026-Q3" -> numero de ordem do trimestre; None se nao for rotulo de trimestre."""
+    texto = str(rotulo or "").strip()
+    m = re.fullmatch(r"(\d{4})-Q([1-4])", texto)
+    if m:
+        return int(m.group(1)) * 4 + int(m.group(2))
+    m = re.fullmatch(r"Q([1-4]) (\d{4})", texto)
+    return int(m.group(2)) * 4 + int(m.group(1)) if m else None
+
+
+def _sao_consecutivos(rotulos):
+    """Quatro trimestres so somam 12 meses se um vier logo depois do outro."""
+    indices = [_indice_trimestre(r) for r in rotulos]
+    return None not in indices and all(b - a == 1 for a, b in zip(indices, indices[1:], strict=False))
+
+
 def calcular_ttm(empresa):
     """Soma dos ultimos 4 trimestres. None se a janela nao estiver completa.
 
@@ -227,7 +243,10 @@ def calcular_ttm(empresa):
     """
     hist = empresa.get("historico") or []
     janela = hist[-3:] + [empresa["q_recente"]]
-    if len(janela) < 4:
+    rotulos = [x.get("periodo") or x.get("trimestre") for x in janela]
+    # Contar quatro linhas nao basta: sem o 2T26 na serie, a soma ia do 3T25 ao 3T26
+    # pulando um trimestre e saia com o rotulo de 12 meses.
+    if len(janela) < 4 or not _sao_consecutivos(rotulos):
         return None
     out = {}
     for campo in CAMPOS_FLUXO_TTM:
@@ -236,7 +255,7 @@ def calcular_ttm(empresa):
     # Producao e uma taxa (por dia), nao um fluxo acumulavel: media, nao soma.
     prods = [x.get("producao_kboed") for x in janela]
     out["producao_kboed"] = None if any(p is None for p in prods) else sum(prods) / 4
-    out["janela"] = [x.get("periodo") or x.get("trimestre") for x in janela]
+    out["janela"] = rotulos
     # Maior trimestre de recompra da janela: e o que diz se o shareholder yield
     # de 12 meses se repete ou e um pico (ver `concentracao_recompras_pct`).
     recs = [x.get("recompras") for x in janela]
@@ -355,10 +374,10 @@ def _dividendo_de_referencia(div_12m, market_cap, dividend_yield_pct):
     if div_12m is not None:
         dividendos, base_dividendo = div_12m, "caixa_12m"
     else:
-        dividendos = div(
-            None if market_cap is None else market_cap * (dividend_yield_pct or 0.0),
-            100.0,
-        )
+        # Yield vazio (descartado por `arbitra_yield`) nao e yield zero: o payload
+        # publicava dividendo estimado de US$ 0 no ano fiscal de Shell, BP e Petrobras.
+        sem_base = market_cap is None or dividend_yield_pct is None
+        dividendos = None if sem_base else market_cap * dividend_yield_pct / 100.0
         base_dividendo = "estimado_yield_mercado"
     return dividendos, base_dividendo
 
@@ -772,6 +791,12 @@ def validate(data):
             problems.append(
                 f"{e['ticker']}: ano fiscal FY{e['anual']['ano']} defasado -- ja ha {e['q_recente']['trimestre']}"
                 " e o ano seguinte nao foi promovido (falta trimestre no histórico?)"
+            )
+        serie = [h.get("periodo") for h in (e.get("historico") or [])][-3:] + [e["q_recente"].get("trimestre")]
+        if len(serie) == 4 and not _sao_consecutivos(serie):
+            problems.append(
+                f"{e['ticker']}: falta trimestre na série ({', '.join(map(str, serie))}) — sem soma de 12 meses, "
+                "os indicadores do trimestre usam o trimestre × 4"
             )
     problems.extend(valida_divida_liquida(data["empresas"]))
     tr = trimestres_recentes(data["empresas"])

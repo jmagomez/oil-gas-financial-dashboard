@@ -146,3 +146,23 @@ def test_meta_build_reporta_cobertura_de_ttm():
     hist = [_tri(p) for p in ("2025-Q2", "2025-Q3", "2025-Q4", "2026-Q1")]
     d = bd.enriquecer({"empresas": [_empresa(hist), _empresa([])]})
     assert d["meta_build"]["empresas_com_ttm"] == 1
+
+
+@pytest.mark.parametrize("falta", ["2025-Q4", "2026-Q1"])
+def test_trimestre_faltando_no_meio_nao_vira_soma_de_12_meses(falta):
+    """Quatro linhas que pulam um trimestre cobrem quinze meses, nao doze."""
+    hist = [_tri(p) for p in ("2025-Q2", "2025-Q3", "2025-Q4", "2026-Q1") if p != falta]
+    assert bd.calcular_ttm(_empresa(hist)) is None
+
+
+def test_build_avisa_quando_falta_trimestre_na_serie():
+    empresa = _empresa([_tri("2025-Q2"), _tri("2025-Q3"), _tri("2025-Q4")])
+    assert any("falta trimestre na série" in p for p in bd.validate(bd.enriquecer({"empresas": [empresa]})))
+
+
+def test_yield_vazio_nao_vira_dividendo_estimado_de_zero():
+    """Shell, BP e Petrobras saiam com dividendo estimado de US$ 0 no ano fiscal."""
+    empresa = _empresa([])
+    empresa["mercado"]["dividend_yield_pct"] = None
+    d = bd.derivar_periodo(empresa, "anual")
+    assert d["dividendos_estimados"] is None and d["cobertura_dividendo_x"] is None
