@@ -126,10 +126,11 @@ export const empresaEnriquecidaSchema = z
     historico: z
       .array(historicoItemSchema.extend({ derivados: derivadosHistoricoSchema }))
       .default([]),
-    ttm: ttmSchema,
+    /** null quando falta um dos quatro trimestres: o pipeline não soma janela com buraco. */
+    ttm: ttmSchema.nullable(),
     derivados: z.object({ run_rate_ebitda_pct: num }),
-    /** Eixos do radar, normalizados 0-100 pelo pipeline. */
-    perfil: z.record(z.string(), z.number().finite()),
+    /** Eixos do radar, normalizados 0-100 pelo pipeline; null quando a empresa não tem o dado do eixo. */
+    perfil: z.record(z.string(), num),
     fontes: z.array(z.string().url()).min(1),
     proveniencia: z.record(z.string(), z.unknown()).optional(),
   })
@@ -138,7 +139,7 @@ export const empresaEnriquecidaSchema = z
     // eixo com 140 nao e "muito bom": e escala errada, e o grafico sairia
     // fora da area sem nenhum aviso.
     for (const [eixo, v] of Object.entries(e.perfil)) {
-      if (v < 0 || v > 100) {
+      if (v !== null && (v < 0 || v > 100)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: `${e.ticker}.perfil.${eixo} = ${v}: fora da escala 0-100`,

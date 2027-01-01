@@ -3,7 +3,7 @@ import { useDados } from '@/hooks/use-dados';
 import { Card, CardNote, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ChartContainer } from '@/components/charts/chart-container';
-import { GraficoRadar } from '@/components/charts/grafico-radar';
+import { GraficoRadar, type LinhaRadar } from '@/components/charts/grafico-radar';
 import { decimal } from '@/lib/formatters';
 
 /** Cores distinguiveis; o rotulo tambem aparece na legenda e na tabela. */
@@ -29,9 +29,9 @@ export function PainelPerfil() {
   const dadosRadar = useMemo(() => {
     if (!data) return [];
     return data.meta_build.eixos_perfil.map((eixo) => {
-      const linha: Record<string, string | number> = { eixo };
+      const linha: LinhaRadar = { eixo };
       for (const e of data.empresas) {
-        if (escolhidas.includes(e.ticker)) linha[e.ticker] = e.perfil[eixo] ?? 0;
+        if (escolhidas.includes(e.ticker)) linha[e.ticker] = e.perfil[eixo] ?? null;
       }
       return linha;
     });
@@ -56,13 +56,16 @@ export function PainelPerfil() {
   // Quem lidera sai do payload. Escrito a mao, o texto dizia que a Petrobras
   // tinha 100 em Valuation e em Retorno; em 30/12/2026 a nota maxima dos dois
   // era da Equinor.
-  const nota = (e: (typeof empresas)[number]) => e.perfil['Valuation'] ?? 0;
+  const nota = (e: (typeof empresas)[number]) => e.perfil['Valuation'] ?? -1;
   const lider = empresas.reduce((a, b) => (nota(b) > nota(a) ? b : a));
 
   const series = escolhidas.map((t, i) => ({
     rotulo: t,
     cor: CORES[i % CORES.length] ?? 'hsl(var(--accent))',
   }));
+
+  /** Sem dado é traço, não zero: zero é a pior nota do grupo. */
+  const valor = (l: LinhaRadar, t: string) => decimal(typeof l[t] === 'number' ? l[t] : null);
 
   function alterna(ticker: string) {
     setSelecao((atual) => {
@@ -113,9 +116,7 @@ export function PainelPerfil() {
         } eixos normalizados de 0 a 100: ${dadosRadar
           .map(
             (l) =>
-              `${String(l['eixo'])} — ${escolhidas
-                .map((t) => `${t} ${decimal(Number(l[t]))}`)
-                .join(', ')}`,
+              `${String(l['eixo'])} — ${escolhidas.map((t) => `${t} ${valor(l, t)}`).join(', ')}`,
           )
           .join('; ')}`}
         tabela={{
@@ -125,7 +126,7 @@ export function PainelPerfil() {
           ],
           linhas: dadosRadar.map((l) => {
             const linha: Record<string, string> = { eixo: String(l['eixo']) };
-            for (const t of escolhidas) linha[t] = decimal(Number(l[t]));
+            for (const t of escolhidas) linha[t] = valor(l, t);
             return linha;
           }),
         }}

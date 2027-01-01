@@ -3,7 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorBoundary } from '@/app/providers';
-import { useIndicadores } from '@/hooks/use-indicadores';
+import { useDados } from '@/hooks/use-dados';
 import { rotuloDosPrecos } from '@/lib/referencia';
 
 /**
@@ -54,7 +54,7 @@ function Carregando() {
 }
 
 function Cabecalho() {
-  const { data: payload } = useIndicadores();
+  const { data: payload } = useDados();
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>

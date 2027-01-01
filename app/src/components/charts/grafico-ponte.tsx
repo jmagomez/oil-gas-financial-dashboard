@@ -4,18 +4,19 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import type { Ponte } from '@/lib/ponte';
+import { faixa, type Ponte } from '@/lib/ponte';
 import { milhoes } from '@/lib/formatters';
 
 /**
- * Waterfall sobre BarChart: uma barra INVISIVEL posiciona a base e outra
- * desenha o passo. O Recharts nao tem waterfall nativo, e empilhar um
- * transparente e a forma padrao -- sem canvas, continua tudo em SVG.
+ * Waterfall com barras de intervalo [início, fim], que o Recharts desenha
+ * nativamente. Antes era uma barra invisível empilhada sob a visível: quando o
+ * acumulado cruzava o zero, as duas iam para lados opostos e o passo saía errado.
  *
  * `isAnimationActive={false}`: a animacao faz o teste de integracao ler
  * barras de altura 0 no primeiro frame, e o ganho visual aqui e nulo.
@@ -23,20 +24,7 @@ import { milhoes } from '@/lib/formatters';
 export function GraficoPonte({ ponte }: { ponte: Ponte }) {
   const dados = useMemo(
     () =>
-      ponte.passos.map((p) => {
-        if (p.tipo === 'total') {
-          return { nome: p.rotulo, base: 0, valor: p.acumulado, tipo: p.tipo, delta: p.delta };
-        }
-        // Passo de consumo: a barra desce do acumulado anterior ate o atual.
-        const topo = p.acumulado - p.delta;
-        return {
-          nome: p.rotulo,
-          base: Math.min(topo, p.acumulado),
-          valor: Math.abs(p.delta),
-          tipo: p.tipo,
-          delta: p.delta,
-        };
-      }),
+      ponte.passos.map((p) => ({ nome: p.rotulo, faixa: faixa(p), tipo: p.tipo, delta: p.delta })),
     [ponte],
   );
 
@@ -69,12 +57,12 @@ export function GraficoPonte({ ponte }: { ponte: Ponte }) {
             return [`US$ ${milhoes(d.delta)} mi`, 'valor'];
           }}
         />
-        <Bar dataKey="base" stackId="p" fill="transparent" isAnimationActive={false} />
-        <Bar dataKey="valor" stackId="p" isAnimationActive={false} radius={[2, 2, 0, 0]}>
+        <ReferenceLine y={0} stroke="hsl(var(--muted))" />
+        <Bar dataKey="faixa" isAnimationActive={false}>
           {dados.map((d) => (
             <Cell
               key={d.nome}
-              fill={d.tipo === 'total' ? 'hsl(var(--accent))' : 'hsl(var(--down))'}
+              fill={`hsl(var(--${d.tipo === 'total' ? 'accent' : d.delta >= 0 ? 'up' : 'down'}))`}
             />
           ))}
         </Bar>

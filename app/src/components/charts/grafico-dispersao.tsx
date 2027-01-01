@@ -1,6 +1,7 @@
 import {
   CartesianGrid,
   LabelList,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -24,6 +25,29 @@ interface Props {
   rotuloY: string;
   formataX: (v: number) => string;
   formataY: (v: number) => string;
+  /** Nome e formato do valor da bolha, para a dica. */
+  rotuloZ?: string;
+  formataZ?: (v: number) => string;
+  /** Traça y = x, quando o gráfico compara duas grandezas na mesma unidade. */
+  diagonal?: boolean;
+}
+
+/** Dica do ponto: a empresa e cada valor no formato do seu eixo. */
+export function DicaPonto({
+  ponto,
+  ...p
+}: Omit<Props, 'dados' | 'diagonal'> & { ponto: PontoDispersao | undefined }) {
+  if (!ponto) return null;
+  return (
+    <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+      <b>{ponto.rotulo}</b>
+      <div>{`${p.rotuloX}: ${p.formataX(ponto.x)}`}</div>
+      <div>{`${p.rotuloY}: ${p.formataY(ponto.y)}`}</div>
+      {p.rotuloZ && p.formataZ && ponto.z !== undefined && (
+        <div>{`${p.rotuloZ}: ${p.formataZ(ponto.z)}`}</div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -33,7 +57,10 @@ interface Props {
  * obriga o leitor a ir e voltar, e cor sozinha nao serve a quem nao distingue
  * matiz (WCAG 1.4.1). Aqui o ticker esta escrito ao lado do ponto.
  */
-export function GraficoDispersao({ dados, rotuloX, rotuloY, formataX, formataY }: Props) {
+export function GraficoDispersao({ dados, diagonal = false, ...eixos }: Props) {
+  const { rotuloX, rotuloY, formataX, formataY } = eixos;
+  // Até onde os dois eixos alcançam: além disso a reta sairia da área.
+  const fim = Math.min(Math.max(...dados.map((d) => d.x)), Math.max(...dados.map((d) => d.y)));
   const temZ = dados.some((d) => d.z !== undefined);
 
   return (
@@ -69,14 +96,20 @@ export function GraficoDispersao({ dados, rotuloX, rotuloY, formataX, formataY }
         />
         {temZ && <ZAxis type="number" dataKey="z" range={[60, 600]} />}
         <Tooltip
-          contentStyle={{
-            background: 'hsl(var(--surface))',
-            border: '1px solid hsl(var(--border))',
-            borderRadius: 8,
-            fontSize: 12,
-          }}
-          formatter={(v, n) => [n === 'x' ? formataX(Number(v)) : formataY(Number(v)), String(n)]}
+          content={({ payload }) => (
+            <DicaPonto {...eixos} ponto={payload?.[0]?.payload as PontoDispersao | undefined} />
+          )}
         />
+        {diagonal && fim > 0 && (
+          <ReferenceLine
+            segment={[
+              { x: 0, y: 0 },
+              { x: fim, y: fim },
+            ]}
+            stroke="hsl(var(--muted))"
+            strokeDasharray="5 4"
+          />
+        )}
         <Scatter data={[...dados]} fill="hsl(var(--accent))" isAnimationActive={false}>
           <LabelList
             dataKey="rotulo"

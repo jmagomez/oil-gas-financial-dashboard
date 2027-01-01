@@ -26,9 +26,9 @@ export function CardTitle({
   ...props
 }: HTMLAttributes<HTMLHeadingElement> & { children: ReactNode }) {
   return (
-    <h3 className={cn('text-sm font-semibold', className)} {...props}>
+    <h2 className={cn('text-sm font-semibold', className)} {...props}>
       {children}
-    </h3>
+    </h2>
   );
 }
 
