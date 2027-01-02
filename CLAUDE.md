@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Manter um dashboard comparativo de **30 indicadores** (16 primários, 14 derivados) de 7 petroleiras — ExxonMobil, Chevron, Shell, BP, Equinor, TotalEnergies, Petrobras — publicado no GitHub Pages, com dados de mercado atualizados **todo dia útil** e fundamentos revisados **a cada balanço**.
+Manter um dashboard comparativo de **30 indicadores** (15 primários, 15 derivados) de 7 petroleiras — ExxonMobil, Chevron, Shell, BP, Equinor, TotalEnergies, Petrobras — publicado no GitHub Pages, com dados de mercado atualizados **todo dia útil** e fundamentos revisados **a cada balanço**.
 
 **Divisão por público, sem sobreposição.** O `README.md` é para quem _lê_ o dashboard: o que cada indicador significa, o que cada seção mostra, metodologia e fontes por empresa. Este arquivo é para quem _edita_: convenções, regras de negócio e a mecânica das rotinas. A mecânica de implementação (quais faixas, quais limites, a ambiguidade de unidade do dividend yield, o porquê da escrita cirúrgica) existe **só aqui** — o README aponta para cá em vez de repetir. Antes os dois contavam a mesma história, e manter duas versões em sincronia é como elas divergem.
 
