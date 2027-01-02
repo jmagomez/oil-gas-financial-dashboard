@@ -132,8 +132,7 @@ export function PainelComparativo() {
               {linhas.map(({ empresa: e, alav, faixaEbitda }) => (
                 <tr key={e.ticker} className="border-t border-border">
                   <th scope="row" className="px-3 py-2 text-left font-medium">
-                    {e.ticker}
-                    <span className="ml-1.5 text-xs text-muted">{e.pais}</span>
+                    {e.ticker} <span className="ml-1.5 text-xs text-muted">{e.pais}</span>
                   </th>
                   <td className="px-3 py-2 text-right tabular-nums">{milhoes(e.anual.receita)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{milhoes(e.anual.ebitda)}</td>

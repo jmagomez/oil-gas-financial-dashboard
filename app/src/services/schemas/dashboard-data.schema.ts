@@ -131,7 +131,7 @@ export const empresaEnriquecidaSchema = z
     derivados: z.object({ run_rate_ebitda_pct: num }),
     /** Eixos do radar, normalizados 0-100 pelo pipeline; null quando a empresa não tem o dado do eixo. */
     perfil: z.record(z.string(), num),
-    fontes: z.array(z.string().url()).min(1),
+    fontes: z.array(z.url()).min(1),
     proveniencia: z.record(z.string(), z.unknown()).optional(),
   })
   .superRefine((e, ctx) => {
@@ -141,7 +141,7 @@ export const empresaEnriquecidaSchema = z
     for (const [eixo, v] of Object.entries(e.perfil)) {
       if (v !== null && (v < 0 || v > 100)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${e.ticker}.perfil.${eixo} = ${v}: fora da escala 0-100`,
         });
       }
@@ -171,7 +171,7 @@ export const dadosSchema = z
       const tem = Object.keys(e.perfil).sort().join('|');
       if (tem !== esperados) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${e.ticker}: eixos do perfil divergem de meta_build.eixos_perfil`,
         });
       }

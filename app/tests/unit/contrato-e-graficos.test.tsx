@@ -81,11 +81,11 @@ describe('tema', () => {
       removeEventListener: () => undefined,
     } as unknown as MediaQueryList);
     const { result } = renderHook(() => useTheme());
-    expect(localStorage.getItem('tema')).toBeNull();
+    expect(localStorage.getItem('oleo-gas-tema')).toBeNull();
     act(() => muda({ matches: true }));
     expect(result.current.tema).toBe('escuro');
     act(() => result.current.alterna());
-    expect(localStorage.getItem('tema')).toBe('claro');
+    expect(localStorage.getItem('oleo-gas-tema')).toBe('claro');
     act(() => muda({ matches: true }));
     expect(result.current.tema).toBe('claro');
   });

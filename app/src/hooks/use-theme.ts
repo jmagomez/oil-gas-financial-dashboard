@@ -2,6 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 
 type Tema = 'claro' | 'escuro';
 
+/**
+ * Nome proprio do painel: todos dividem a origem jmagomez.github.io, e com ela o
+ * localStorage. Este e o da B3 usavam `tema` com valores diferentes, e abrir um
+ * forcava o tema claro no outro. O index.html le a mesma chave.
+ */
+const CHAVE = 'oleo-gas-tema';
+
 function temaInicial(): Tema {
   // Le a classe que o script bloqueante do index.html ja aplicou, em vez de
   // recalcular: recalcular aqui pode discordar do que esta na tela.
@@ -11,7 +18,7 @@ function temaInicial(): Tema {
 /** A chave só existe se o usuário clicou no botão. */
 function escolheu(): boolean {
   try {
-    return localStorage.getItem('tema') !== null;
+    return localStorage.getItem(CHAVE) !== null;
   } catch {
     return false;
   }
@@ -39,7 +46,7 @@ export function useTheme() {
     const novo = tema === 'escuro' ? 'claro' : 'escuro';
     setTema(novo);
     try {
-      localStorage.setItem('tema', novo);
+      localStorage.setItem(CHAVE, novo);
     } catch {
       // Modo privado ou storage bloqueado: o tema vale para esta sessao.
     }

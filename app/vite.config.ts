@@ -64,12 +64,14 @@ export default defineConfig(({ command }) => ({
 
   build: {
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Recharts pesa mais que o payload inteiro. Separar o vendor de React
         // do resto mantem o chunk de entrada pequeno; os paineis entram por
         // lazy() e ganham chunk proprio automaticamente.
-        manualChunks: { react: ['react', 'react-dom'] },
+        codeSplitting: {
+          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
       },
     },
   },

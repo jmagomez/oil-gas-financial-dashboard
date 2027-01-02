@@ -41,7 +41,7 @@ function valida<S extends ZodTypeAny>(arquivo: string, schema: S): z.infer<S> {
     process.exit(1);
   }
   console.log(`OK      ${arquivo}`);
-  return r.data as z.infer<S>;
+  return r.data;
 }
 
 valida('indicadores_oleo_gas.json', payloadSchema);
