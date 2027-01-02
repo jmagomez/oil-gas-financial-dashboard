@@ -122,7 +122,8 @@ export const empresaEnriquecidaSchema = z
       derivados: derivadosPeriodoSchema,
       margem_liquida_fonte_pct: num.optional(),
     }),
-    mercado: mercadoSchema,
+    /** O P/E nasce no build: o arquivo curado nao o tem. */
+    mercado: mercadoSchema.extend({ pe: num }),
     historico: z
       .array(historicoItemSchema.extend({ derivados: derivadosHistoricoSchema }))
       .default([]),

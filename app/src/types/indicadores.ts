@@ -43,13 +43,10 @@ export interface BlocoTrimestral extends BlocoFinanceiro {
 
 export interface Mercado {
   market_cap: Valor;
-  pe: Valor;
   /**
-   * Para a Petrobras o proprio payload avisa que o numero e uma FAIXA de
-   * referencia (~5% a ~9%), nao um valor preciso: as fontes divergem por
-   * metodologia (forward vs trailing, PBR vs PBR.A) e pela politica de
-   * proventos extraordinarios. Ranquear por este campo sem a ressalva produz
-   * conclusao errada com numero certo.
+   * Proventos com data ex em 12 meses / preco. Vazio quando o caixa pago nao o
+   * confirma (Petrobras) ou falta pagamento no historico da fonte (TotalEnergies):
+   * para comparar as sete, use `dividend_yield_caixa_pct`.
    */
   dividend_yield_pct: Valor;
   preco_acao: Valor;
