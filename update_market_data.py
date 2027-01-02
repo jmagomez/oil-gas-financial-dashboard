@@ -532,11 +532,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.dry_run:  # ENSAIO TEMPORARIO
         print("ENSAIO", json.dumps(cotacoes, default=str))
-        for t in tickers + ["PBR-A"]:
-            try:
-                print("ENSAIO moeda", t, cotacoes_yahoo._serie(t, cotacoes_yahoo.RECEITA, cotacoes_yahoo.SERVIDORES[1], ptax.AGENTE))
-            except Exception as exc:
-                print("ENSAIO moeda", t, repr(exc))
+        for t, tipo in (("PBR", "quarterlyTotalRevenue"), ("XOM", "quarterlyTotalRevenue"), ("PBR", cotacoes_yahoo.ACOES)):
+            for host in cotacoes_yahoo.SERVIDORES:
+                from datetime import timedelta as _td
+                url = cotacoes_yahoo.SERIE.format(host=host, simbolo=t, tipo=tipo, de=int((agora - _td(days=500)).timestamp()), ate=int(agora.timestamp()))
+                try:
+                    print("ENSAIO bruto", host, t, tipo, json.dumps(cotacoes_yahoo._le_json(url, ptax.AGENTE))[:1500])
+                except Exception as exc:
+                    print("ENSAIO bruto", host, t, tipo, repr(exc))
     finais, rel = aplica_cotacoes(dados, cotacoes, forcar=args.forcar)
     # Com --intradiario o preco e do pregao em curso, nao de um fechamento.
     rel.pregao = None if pregao_aberto(agora) else pregao.isoformat()
