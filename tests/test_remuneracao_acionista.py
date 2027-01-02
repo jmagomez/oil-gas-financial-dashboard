@@ -108,13 +108,13 @@ def test_validacao_acusa_yield_de_mercado_com_a_razao_do_ads():
     # Dividendo da Shell por ADS: 2 x 4 x 0,3906 = 3,12; market cap tal que o caixa da ~3,3%
     shell = _empresa("SHEL", market_cap=264_000, yield_mercado=1.64, div=2_200, rec=5_000)
     problemas = bd.validate(_deriva(shell))
-    alerta = [p for p in problemas if "razão de ADR" in p]
+    alerta = [p for p in problemas if "razão de ADS" in p]
     assert alerta and "SHEL" in alerta[0] and "2.0" in alerta[0].replace(",", ".")
 
 
 def test_validacao_fica_quieta_quando_mercado_e_caixa_concordam():
     xom = _empresa("XOM", market_cap=652_000, yield_mercado=2.65, div=4_300, rec=5_000)
-    assert not [p for p in bd.validate(_deriva(xom)) if "razão de ADR" in p]
+    assert not [p for p in bd.validate(_deriva(xom)) if "razão de ADS" in p]
 
 
 # ---------------------------------------------------------------------------

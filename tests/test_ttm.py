@@ -166,3 +166,13 @@ def test_yield_vazio_nao_vira_dividendo_estimado_de_zero():
     empresa["mercado"]["dividend_yield_pct"] = None
     d = bd.derivar_periodo(empresa, "anual")
     assert d["dividendos_estimados"] is None and d["cobertura_dividendo_x"] is None
+
+
+def test_pe_e_market_cap_sobre_o_lucro_de_12_meses():
+    """ExxonMobil em 31/12/2026: 667.891 sobre 40.622. O Yahoo publicava 16,84."""
+    assert bd.preco_lucro(667_891, {"lucro_liquido": 40_622}) == 16.44
+
+
+@pytest.mark.parametrize("ttm", [None, {"lucro_liquido": None}, {"lucro_liquido": 0}, {"lucro_liquido": -500}])
+def test_pe_sem_janela_ou_com_prejuizo_fica_vazio(ttm):
+    assert bd.preco_lucro(100_000, ttm) is None

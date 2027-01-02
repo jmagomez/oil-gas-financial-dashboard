@@ -649,7 +649,8 @@ def test_pbr_vai_para_a_fonte_primaria_e_nunca_para_o_yahoo(monkeypatch):
 
     class _Yf:
         @staticmethod
-        def Ticker(t):
+        def Ticker(t, session):
+            assert session.headers["User-Agent"] == ptax.AGENTE
             consultados.append(t)
             return _Papel()
 

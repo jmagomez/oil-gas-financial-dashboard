@@ -132,7 +132,7 @@ def test_empresas_saem_ordenadas_por_market_cap(dados, relatorio):
 def test_mediana_bate_com_o_calculo_direto(dados, relatorio):
     import statistics
     h = be.montar(relatorio, dados)
-    esperada = statistics.median([e["mercado"]["pe"] for e in dados["empresas"]])
+    esperada = statistics.median([e["anual"]["derivados"]["fcf_yield_pct"] for e in dados["empresas"]])
     assert be.num(esperada, 2) in h
 
 

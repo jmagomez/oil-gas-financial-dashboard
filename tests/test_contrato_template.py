@@ -95,7 +95,7 @@ def test_seletor_do_historico_so_oferece_derivado_que_o_build_publica(payload):
             assert set(h.get("derivados") or {}) <= publicados
 
 
-def test_arquivo_vivo_nao_traz_mais_o_ev_ebitda_do_yahoo():
+def test_arquivo_vivo_nao_traz_multiplo_pronto():
     """Roda contra indicadores_oleo_gas.json de VERDADE, nao contra fixture.
 
     O campo nao foi aposentado por estar errado em todos os casos -- na carga
@@ -110,8 +110,8 @@ def test_arquivo_vivo_nao_traz_mais_o_ev_ebitda_do_yahoo():
     proposito, entao ninguem notaria.
     """
     raw = json.loads((ROOT / "indicadores_oleo_gas.json").read_text(encoding="utf-8"))
-    com_campo = [e["ticker"] for e in raw["empresas"] if "ev_ebitda" in e["mercado"]]
-    assert not com_campo, f"ev_ebitda do Yahoo voltou em: {com_campo}"
+    com_campo = [e["ticker"] for e in raw["empresas"] if {"ev_ebitda", "pe"} & set(e["mercado"])]
+    assert not com_campo, f"multiplo da fonte voltou em: {com_campo}"
 
 
 def test_cabecalho_do_csv_so_tem_o_multiplo_derivado():

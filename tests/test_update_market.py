@@ -10,8 +10,6 @@ import copy
 import difflib
 import json
 import re
-import sys
-import types
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -19,7 +17,7 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
 
-import mercado_comum  # noqa: E402
+import ptax  # noqa: E402
 import update_market_data as umd  # noqa: E402
 
 SNAPSHOT = RAIZ / "tests" / "fixtures" / "indicadores_snapshot.json"
@@ -48,155 +46,28 @@ def bruto():
 
 
 # ---------------------------------------------------------------------------
-# Normalizacao do dividend yield -- o erro de 100x mais comum nessa API
+# Variacao do ultimo pregao
 # ---------------------------------------------------------------------------
-def test_yield_calculado_a_partir_do_dividendo_anual():
-    info = {"trailingAnnualDividendRate": 4.12, "regularMarketPrice": 148.36}
-    assert umd.normaliza_yield(info, 148.36) == pytest.approx(2.777, abs=1e-3)
-
-
-def test_yield_em_fracao_vira_percentual():
-    assert umd.normaliza_yield({"dividendYield": 0.0278}, None) == pytest.approx(2.78)
-
-
-def test_yield_ja_em_percentual_e_preservado():
-    assert umd.normaliza_yield({"dividendYield": 2.78}, None) == pytest.approx(2.78)
-
-
-def test_yield_prefere_trailing_annual_a_campo_ambiguo():
-    info = {"dividendYield": 999, "trailingAnnualDividendYield": 0.0375}
-    assert umd.normaliza_yield(info, None) == pytest.approx(3.75)
-
-
-def test_yield_ausente_devolve_none():
-    assert umd.normaliza_yield({}, 100.0) is None
-
-
-# ---------------------------------------------------------------------------
-# Armadilha de ADR no dividend yield
-#
-# Caso REAL, da BP, em producao. O yfinance devolveu
-# trailingAnnualDividendRate = 0.34 -- o dividendo anual por acao ORDINARIA --
-# enquanto o preco e por ADS, e 1 ADS da BP vale 6 acoes ordinarias (Form
-# 20-F: 2025 pagou 8,000 + 8,000 + 8,320 + 8,320 centavos por ordinaria, ou
-# 195,84 centavos por ADS). A divisao direta dava 0,76% em vez de ~4,7%.
-#
-# Na epoca isso foi barrado pelo limite de VARIACAO, e so porque existia valor
-# anterior bom. A faixa absoluta comeca em zero, entao num ticker novo o 0,76%
-# passaria.
-#
-# ATENCAO -- CORRECAO POSTERIOR (08/12/2026). O primeiro conserto, "preferir o
-# yield pronto do Yahoo", NAO resolveu a razao de ADS: BP, Shell e Petrobras
-# continuaram chegando errados mesmo pelo trailingAnnualDividendYield (0,77%,
-# ~1,6% e ~23%), porque o numerador do Yahoo segue na base da acao ordinaria
-# e da moeda local. Os testes desta secao cobrem so a NORMALIZACAO DE ESCALA e a
-# ordem das fontes; o cruzamento que de fato trata o NIVEL esta no fim deste
-# arquivo (secao "Dividend yield: cruzamento com o caixa pago").
-# ---------------------------------------------------------------------------
-def test_yield_do_yahoo_vence_a_taxa_caso_bp():
-    """Ordem das fontes: o yield pronto precede o calculo taxa/preco.
-
-    Fixa so a PRECEDENCIA, com um yield de 0.0471 fabricado. Na producao o
-    proprio `trailingAnnualDividendYield` da BP veio ~0.0077, igualmente errado
-    -- ver o aviso acima e a secao de cruzamento ao fim do arquivo. Nao leia este teste como
-    prova de que o yield do Yahoo e imune a razao de ADS: nao e.
-    """
-    info = {"trailingAnnualDividendRate": 0.34, "trailingAnnualDividendYield": 0.0471}
-    assert umd.normaliza_yield(info, 44.53) == pytest.approx(4.71)
-
-
-def test_descasamento_de_adr_SEM_cruzamento_ainda_passa():
-    """Limite conhecido, afirmado de proposito.
-
-    `normaliza_yield` sozinha nao enxerga o descasamento: 0,76% esta dentro de
-    qualquer faixa de plausibilidade razoavel -- nao existe piso absoluto que
-    separe "dividendo pequeno" de "unidade errada". Quem enxerga e o cruzamento
-    com o caixa pago (`arbitra_yield`), que so atua quando ha dividendos pagos
-    em 12 meses no arquivo; sem eles, resta o limite de VARIACAO contra o valor
-    anterior -- que barrou a BP, mas deixou a Shell passar (erro de nivel).
-
-    Este teste existe para que a lacuna seja explicita: se alguem "consertar"
-    isto com um piso maior, vai rejeitar yields baixos legitimos.
-    """
-    info = {"trailingAnnualDividendRate": 0.34}
-    assert umd.normaliza_yield(info, 44.53) == pytest.approx(0.7635, abs=1e-3)
-
-
-def test_taxa_absurda_e_recusada_e_cai_para_o_proximo():
-    """Erro grosseiro a faixa pega: 12.0 sobre 18.53 daria 65%."""
-    info = {"trailingAnnualDividendRate": 12.0, "dividendYield": 0.0534}
-    assert umd.normaliza_yield(info, 18.53) == pytest.approx(5.34)
-
-
-def test_taxa_zero_e_yield_zero_legitimo_nao_implausivel():
-    """Quem nao paga dividendo tem yield zero, e isso e informacao -- nao erro.
-
-    Por isso o piso de plausibilidade NAO pode ser aplicado as cegas: ele
-    julga o resultado de uma divisao suspeita, nao a ausencia de dividendo.
-    """
-    assert umd.normaliza_yield({"trailingAnnualDividendRate": 0.0}, 50.0) == 0.0
-
-
-def test_yield_do_yahoo_implausivel_tambem_cai_para_o_proximo():
-    info = {"trailingAnnualDividendYield": 0.0001, "dividendYield": 0.0278}
-    assert umd.normaliza_yield(info, None) == pytest.approx(2.78)
-
-
-def test_faixa_plausivel_do_yield_nao_se_confunde_com_a_faixa_absoluta():
-    """A faixa absoluta aceita zero; a de plausibilidade do CALCULO, nao.
-
-    Confundir as duas foi o que deixou o buraco: FAIXAS comeca em 0.0 porque
-    yield zero existe, e esse piso nao serve para julgar uma divisao.
-    """
-    assert mercado_comum.FAIXAS["dividend_yield_pct"][0] == 0.0
-    assert umd.YIELD_PLAUSIVEL_PCT[0] > 0.0
-
-
-# ---------------------------------------------------------------------------
-# Extracao e unidades
-# ---------------------------------------------------------------------------
-def test_market_cap_convertido_de_unidades_para_milhoes():
-    campos = umd.extrai_campos({"marketCap": 614_870_000_000, "regularMarketPrice": 148.36})
-    assert campos["market_cap"] == pytest.approx(614_870)
-
-
-def test_preco_cai_para_previous_close_quando_mercado_fechado():
-    assert umd.extrai_campos({"previousClose": 42.0})["preco_acao"] == 42.0
-
-
 def test_variacao_do_pregao_vem_do_par_preco_e_fechamento_anterior():
     # SHEL na carga de 12/12/2026: 97,87 -> 92,55.
-    info = {"regularMarketPrice": 92.55, "regularMarketPreviousClose": 97.87}
-    assert umd.variacao_ultimo_pregao(info) == pytest.approx(-5.44, abs=0.01)
-    assert umd.extrai_campos(info)["var_dia_pct"] == pytest.approx(-5.44, abs=0.01)
+    assert umd.variacao_ultimo_pregao(92.55, 97.87) == pytest.approx(-5.44, abs=0.01)
 
 
-def test_variacao_do_pregao_ignora_o_campo_percentual_ambiguo_da_fonte():
-    info = {"regularMarketPrice": 101.0, "regularMarketPreviousClose": 100.0,
-            "regularMarketChangePercent": 0.01}  # fracao ou %? nao importa
-    assert umd.variacao_ultimo_pregao(info) == pytest.approx(1.0)
-
-
-@pytest.mark.parametrize("info", [
-    {"previousClose": 42.0},                                   # preco caiu para o anterior: 0% falso
-    {"regularMarketPrice": 42.0},                              # sem fechamento anterior
-    {"regularMarketPrice": 42.0, "regularMarketPreviousClose": 0},
-    {"regularMarketPrice": 60.0, "regularMarketPreviousClose": 40.0},  # +50%: dado, nao mercado
+@pytest.mark.parametrize("preco, anterior", [
+    (42.0, None), (None, 42.0), (42.0, 0),
+    (60.0, 40.0),  # +50%: dado, nao mercado
 ])
-def test_variacao_do_pregao_sem_base_confiavel_fica_vazia(info):
-    assert umd.variacao_ultimo_pregao(info) is None
+def test_variacao_do_pregao_sem_base_confiavel_fica_vazia(preco, anterior):
+    assert umd.variacao_ultimo_pregao(preco, anterior) is None
 
 
 def test_variacao_do_pregao_vai_para_o_relatorio_e_nao_para_o_json(dados):
     t = dados["empresas"][0]["ticker"]
-    cot = dict(dados["empresas"][0]["mercado"], var_dia_pct=-1.23)
+    preco = dados["empresas"][0]["mercado"]["preco_acao"]
+    cot = dict(dados["empresas"][0]["mercado"], fechamento_anterior=preco / 0.98)
     finais, rel = umd.aplica_cotacoes(dados, {t: cot})
-    assert rel.para_json()["variacao_dia"] == {t: -1.23}
-    assert "var_dia_pct" not in finais[t]
-
-
-def test_booleano_nao_e_confundido_com_numero():
-    assert umd._primeiro({"trailingPE": True}, "trailingPE") is None
+    assert rel.para_json()["variacao_dia"] == {t: -2.0}
+    assert set(finais[t]) == set(umd.ORDEM_MERCADO)
 
 
 # ---------------------------------------------------------------------------
@@ -261,21 +132,22 @@ def _cotacao(**kwargs):
 
 def test_campo_invalido_mantem_valor_anterior(dados):
     antes = dados["empresas"][0]["mercado"]
-    pe_novo = round(antes["pe"] * 1.02, 2)
-    cot = {"XOM": _cotacao(preco_acao=0.0, pe=pe_novo)}
+    cap_novo = round(antes["market_cap"] * 1.02)
+    cot = {"XOM": _cotacao(preco_acao=0.0, market_cap=cap_novo)}
     finais, rel = umd.aplica_cotacoes(dados, cot)
     assert finais["XOM"]["preco_acao"] == antes["preco_acao"]  # preservado
-    assert finais["XOM"]["pe"] == pe_novo  # atualizado
+    assert finais["XOM"]["market_cap"] == cap_novo  # atualizado
     assert any(r["campo"] == "preco_acao" for r in rel.rejeicoes)
 
 
 def test_campo_que_a_fonte_deixa_de_publicar_vai_para_o_alerta(dados):
-    """Prejuizo em 12 meses: o Yahoo omite o P/E. O anterior fica, mas nao calado."""
+    """Sem o numero de acoes nao ha market cap. O anterior fica, mas nao calado."""
     antes = dados["empresas"][0]["mercado"]
-    finais, rel = umd.aplica_cotacoes(dados, {"XOM": dict(antes, pe=None)})
-    assert finais["XOM"]["pe"] == antes["pe"]
-    assert [(a["ticker"], a["campo"], a["mantido"]) for a in rel.ausencias] == [("XOM", "pe", antes["pe"])]
-    assert rel.para_json()["ausencias"] == rel.ausencias and "XOM   pe" in rel.resumo()
+    finais, rel = umd.aplica_cotacoes(dados, {"XOM": dict(antes, market_cap=None)})
+    assert finais["XOM"]["market_cap"] == antes["market_cap"]
+    assert [(a["ticker"], a["campo"], a["mantido"]) for a in rel.ausencias] == [
+        ("XOM", "market_cap", antes["market_cap"])]
+    assert rel.para_json()["ausencias"] == rel.ausencias and "XOM   market_cap" in rel.resumo()
 
 
 def test_ticker_sem_resposta_mantem_bloco_inteiro(dados):
@@ -336,10 +208,10 @@ def test_reescrita_preserva_todos_os_dados_fundamentais(dados, bruto):
 
 
 def test_reescrita_continua_json_valido_e_com_as_7_empresas(dados, bruto):
-    finais, _ = umd.aplica_cotacoes(dados, {"PBR": _cotacao(pe=6.10)})
+    finais, _ = umd.aplica_cotacoes(dados, {"PBR": _cotacao(preco_acao=16.10)})
     novo = json.loads(umd.reescreve_json(bruto, finais))
     assert len(novo["empresas"]) == 7
-    assert novo["empresas"][-1]["mercado"]["pe"] == 6.10
+    assert novo["empresas"][-1]["mercado"]["preco_acao"] == 16.10
 
 
 def test_serializacao_reproduz_a_linha_original_byte_a_byte(dados, bruto):
@@ -357,7 +229,6 @@ def test_serializacao_reproduz_a_linha_original_byte_a_byte(dados, bruto):
 def test_serializacao_nao_perde_chave_desconhecida():
     bloco = {
         "market_cap": 1000,
-        "pe": 10.0,
         "dividend_yield_pct": 1.0,
         "preco_acao": 20.0,
         "campo_novo": "x",
@@ -375,14 +246,14 @@ def test_datas_sao_sincronizadas(bruto):
 def test_ordem_dos_tickers_e_respeitada_na_reescrita(dados, bruto):
     """Cada bloco tem de ir para a sua empresa -- nao pode haver deslocamento."""
     esperado = {
-        e["ticker"]: round(e["mercado"]["pe"] + (i + 1) * 0.01, 2)
+        e["ticker"]: round(e["mercado"]["preco_acao"] + (i + 1) * 0.01, 2)
         for i, e in enumerate(dados["empresas"])
     }
-    cot = {tk: _cotacao(pe=v) for tk, v in esperado.items()}
+    cot = {tk: _cotacao(preco_acao=v) for tk, v in esperado.items()}
     finais, _ = umd.aplica_cotacoes(dados, cot)
     novo = json.loads(umd.reescreve_json(bruto, finais))
     for empresa in novo["empresas"]:
-        assert empresa["mercado"]["pe"] == esperado[empresa["ticker"]]
+        assert empresa["mercado"]["preco_acao"] == esperado[empresa["ticker"]]
 
 
 def test_json_atualizado_continua_passando_no_build(dados, bruto, tmp_path):
@@ -411,7 +282,6 @@ def test_formato_do_arquivo_vivo_suporta_escrita_cirurgica():
     finais = {
         "XOM": {
             "market_cap": 1,
-            "pe": 1.0,
             "dividend_yield_pct": 1.0,
             "preco_acao": 1.0,
         }
@@ -742,7 +612,7 @@ def test_main_reproduz_o_e_mail_de_12_12_2026(dados, tmp_path, monkeypatch):
                for e in gravado["empresas"] if e["ticker"] in ("BP", "PBR", "SHEL"))
     assert '"dividend_yield_pct": null' in texto  # escrita cirurgica serializa o vazio
     problemas = bd.validate(bd.enriquecer(gravado))
-    assert not [p for p in problemas if "razão de ADR" in p]
+    assert not [p for p in problemas if "razão de ADS" in p]
 
 
 def test_relatorio_serializa_os_descartes_e_o_resumo_os_lista(dados):
@@ -873,8 +743,7 @@ def test_carga_grava_o_pregao_e_nao_a_data_da_execucao(dados, tmp_path, monkeypa
     alvo = _arquivo(dados, tmp_path, "2026-12-10")
     monkeypatch.setattr(umd, "_agora", lambda: datetime(2026, 12, 12, 11, 43, tzinfo=timezone.utc))
     xom = next(e for e in dados["empresas"] if e["ticker"] == "XOM")
-    cot = {"XOM": dict(xom["mercado"], preco_acao=round(xom["mercado"]["preco_acao"] * 1.01, 2),
-                       var_dia_pct=1.0)}
+    cot = {"XOM": dict(xom["mercado"], preco_acao=round(xom["mercado"]["preco_acao"] * 1.01, 2))}
     monkeypatch.setattr(umd, "busca_cotacoes", lambda _t: copy.deepcopy(cot))
     relatorio = tmp_path / "r.json"
     assert umd.main(["--json", str(alvo), "--relatorio", str(relatorio)]) == 0
@@ -951,18 +820,34 @@ def test_atualizado_em_usa_a_data_de_brasilia(dados, tmp_path, monkeypatch):
 def test_ticker_sem_resposta_e_tentado_de_novo_sem_reconsultar_os_outros(monkeypatch):
     """Com um so ticker fora, nao havia segunda tentativa: o preco velho ficava no
     arquivo com a data do pregao novo."""
-    pedidos: list[str] = []
+    pedidos: list[tuple[str, int]] = []
 
-    class Ticker:
-        def __init__(self, simbolo):
-            pedidos.append(simbolo)
-            falha = simbolo == "BP" and pedidos.count("BP") == 1
-            self.info = {} if falha else {"regularMarketPrice": 10.0, "marketCap": 5e10}
+    def busca(simbolo, agente, tentativa):
+        assert agente == ptax.AGENTE
+        pedidos.append((simbolo, tentativa))
+        return None if (simbolo, tentativa) == ("BP", 0) else {"preco_acao": 10.0}
 
-    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=Ticker))
+    monkeypatch.setattr(umd.cotacoes_yahoo, "busca", busca)
     esperas: list[float] = []
     monkeypatch.setattr(umd.time, "sleep", esperas.append)
-    saida = umd.busca_cotacoes(["XOM", "BP"])
-    assert set(saida) == {"XOM", "BP"}
-    assert pedidos == ["XOM", "BP", "BP"]
+    assert set(umd.busca_cotacoes(["XOM", "BP"])) == {"XOM", "BP"}
+    assert pedidos == [("XOM", 0), ("BP", 0), ("BP", 1)]
     assert esperas == [umd.ESPERA_ENTRE_TENTATIVAS_S[0]]
+
+
+# ---------------------------------------------------------------------------
+# Historico de proventos com pagamento faltando
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("anterior, novo", [(4.81, True), (None, False)])
+def test_provento_faltando_esvazia_o_yield_e_so_alerta_na_primeira_vez(dados, anterior, novo):
+    """TotalEnergies em 31/12/2026: o Yahoo nao traz o pagamento de junho. Os 3,47% que sobram
+    passariam no cruzamento (1,33x, com limite de 1,35x)."""
+    _dados_com_caixa(dados, "TTE", anterior, 187_502, [2100, 2100, 2166, 2166])
+    motivo = "falta pagamento no histórico do Yahoo entre 31/03/2026 e 30/09/2026"
+    finais, rel = umd.aplica_cotacoes(
+        dados, {"TTE": _cot(preco_acao=84.97, market_cap=187_502, motivo_sem_yield=motivo)}
+    )
+    assert finais["TTE"]["dividend_yield_pct"] is None
+    [d] = rel.descartes
+    assert d["novo"] is novo and d["motivo"] == motivo and d["valor_fonte"] is None
+    assert rel.ausencias == []
