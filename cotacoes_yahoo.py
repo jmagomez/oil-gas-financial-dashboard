@@ -39,7 +39,9 @@ SERIE = (
     "?symbol={simbolo}&type={tipo}&period1={de}&period2={ate}"
 )
 ACOES = "quarterlyOrdinarySharesNumber"
-RECEITA = "quarterlyTotalRevenue"
+# So serve para ler a moeda do balanco. A receita nao serviria: `quarterlyTotalRevenue` vem vazia
+# para as sete (medido em 02/01/2027), e lucro pode ser negativo.
+ATIVO = "quarterlyTotalAssets"
 
 # Quantas acoes ordinarias vale o papel negociado em Nova York (Form 20-F de cada empresa).
 # Simbolo fora da lista fica sem valor de mercado: supor 1 erraria por um multiplo inteiro.
@@ -172,8 +174,8 @@ def _serie(simbolo: str, tipo: str, host: str, agente: str):
 
 
 def moeda_das_demonstracoes(simbolo: str, agente: str) -> str | None:
-    """Moeda da receita trimestral publicada, ou None se a serie nao informar."""
-    lida = _serie(simbolo, RECEITA, SERVIDORES[1], agente)
+    """Moeda do ultimo balanco trimestral, ou None se a serie nao informar."""
+    lida = _serie(simbolo, ATIVO, SERVIDORES[1], agente)
     return lida[2] if lida else None
 
 

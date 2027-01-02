@@ -141,3 +141,17 @@ def test_grafico_fora_do_ar_devolve_none(monkeypatch, capsys):
     monkeypatch.setattr(cy, "_le_json", lambda *_: {"chart": {"result": None}})
     assert cy.busca("XOM", "projeto/1.0") is None
     assert "falha ao consultar" in capsys.readouterr().out
+
+
+def test_moeda_do_balanco_vem_do_ativo_total(monkeypatch):
+    """`quarterlyTotalRevenue` chega vazia: lida dela, a moeda seria None para as sete."""
+    pedidos = []
+
+    def le(url, agente):
+        pedidos.append(url)
+        item = {"asOfDate": "2026-09-30", "reportedValue": {"raw": 147_216_000_000.0}, "currencyCode": "USD"}
+        return {"timeseries": {"result": [{"meta": {}, "quarterlyTotalAssets": [item]}]}}
+
+    monkeypatch.setattr(cy, "_le_json", le)
+    assert cy.moeda_das_demonstracoes("EQNR", "robo") == "USD"
+    assert "type=quarterlyTotalAssets" in pedidos[0]

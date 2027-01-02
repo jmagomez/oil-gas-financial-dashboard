@@ -530,17 +530,6 @@ def main(argv: list[str] | None = None) -> int:
     extras = [c.simbolo for t, c in SEGUNDA_CLASSE.items() if t in tickers]
     cotacoes = soma_classes(busca_cotacoes(tickers + extras))
 
-    if args.dry_run:  # ENSAIO TEMPORARIO
-        print("ENSAIO", json.dumps(cotacoes, default=str))
-        tipos = "quarterlyTotalRevenue,quarterlyOperatingRevenue,quarterlyNetIncome,quarterlyEBITDA,quarterlyTotalAssets,quarterlyOperatingCashFlow,annualTotalRevenue,trailingTotalRevenue"
-        for t in ("PBR", "EQNR", "XOM", "BP"):
-            url = cotacoes_yahoo.SERIE.format(host=cotacoes_yahoo.SERVIDORES[0], simbolo=t, tipo=tipos, de=1483142400, ate=int(agora.timestamp()))
-            try:
-                for b in cotacoes_yahoo._le_json(url, ptax.AGENTE)["timeseries"]["result"]:
-                    k = b["meta"]["type"][0]
-                    print("ENSAIO serie", t, k, json.dumps([i for i in b.get(k) or [] if i][-1:]))
-            except Exception as exc:
-                print("ENSAIO serie", t, repr(exc))
     finais, rel = aplica_cotacoes(dados, cotacoes, forcar=args.forcar)
     # Com --intradiario o preco e do pregao em curso, nao de um fechamento.
     rel.pregao = None if pregao_aberto(agora) else pregao.isoformat()
