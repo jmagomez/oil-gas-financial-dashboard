@@ -41,8 +41,7 @@ CAMPOS = [
     ("market_cap", "Market cap<br><span style='font-weight:400;color:#888'>US$ mi</span>", 0, "mercado"),
     ("pe", "P/E", 2, "mercado"),
     # Yield de CAIXA (dividendos pagos em 12 meses / market cap), nao o de
-    # mercado do Yahoo: aquele herda a razao de ADR e mandava a Shell com 1,64%
-    # para a caixa de entrada todo dia, quando o certo e ~3,2%.
+    # mercado: so ele existe para as sete, com a mesma definicao.
     ("dividend_yield_caixa_pct", "Div. yield<br><span style='font-weight:400;color:#888'>% · caixa 12m</span>", 2, "yield_caixa"),
     ("shareholder_yield_pct", "Shareholder yield<br><span style='font-weight:400;color:#888'>% · 12m</span>", 2, "trimestre"),
     ("fcf_yield_pct", "FCF yield<br><span style='font-weight:400;color:#888'>% · último ano fiscal</span>", 2, "derivado"),
@@ -203,7 +202,9 @@ def texto_descarte_novo(d):
     caixa para cruzar. Aqui os numeros do dia importam: sao a evidencia.
     """
     alvo = f"<b>{html.escape(d['ticker'])} · {_nome_campo(d['campo'])}</b>"
-    fonte = "sem valor" if d.get("valor_fonte") is None else f"{num(d['valor_fonte'])}%"
+    if d.get("valor_fonte") is None:
+        return f"{alvo}: {html.escape(d['motivo'])}. Campo esvaziado; o quadro usa o yield de caixa."
+    fonte = f"{num(d['valor_fonte'])}%"
     if d.get("valor_caixa") is None:
         return (
             f"{alvo}: a fonte informou {fonte}, mas não há dividendos pagos em 12 meses para "
@@ -214,7 +215,7 @@ def texto_descarte_novo(d):
     return (
         f"{alvo}: a fonte passou a informar {fonte}, contra {num(d['valor_caixa'])}% do caixa "
         f"pago em 12 meses{razao}. Valor descartado e campo esvaziado; o quadro usa o yield de "
-        "caixa. Razão perto de 2× ou 6× é razão de ADS; outra razão pede investigação."
+        "caixa. Razão perto de 2× ou 6× é razão de ADS; abaixo de 1×, provento declarado e ainda não pago."
     )
 
 
@@ -234,9 +235,9 @@ def texto_descartes_conhecidos(descartes, data):
     lista = [nomes.get(t, t) for t in tickers]
     quem = lista[0] if len(lista) == 1 else ", ".join(lista[:-1]) + " e " + lista[-1]
     return (
-        f"Dividend yield de mercado vazio para {quem}: o valor do Yahoo diverge do caixa pago "
-        f"em 12 meses além de {num((bd.RAZAO_MAX_YIELD_MERCADO_CAIXA - 1) * 100, 0)}% (padrão compatível "
-        "com o dividendo da ação local, na moeda local, dividido pelo preço do ADS em dólar). O quadro e o dashboard usam o "
+        f"Dividend yield de mercado vazio para {quem}: falta pagamento no histórico do Yahoo, ou os proventos "
+        f"por data ex divergem do caixa pago em 12 meses além de "
+        f"{num((bd.RAZAO_MAX_YIELD_MERCADO_CAIXA - 1) * 100, 0)}%. O quadro e o dashboard usam o "
         "yield de caixa (dividendos pagos em 12 meses ÷ market cap) para todas as empresas."
     )
 
@@ -250,7 +251,7 @@ def bloco_observacoes(problemas, descartes=(), data=None):
     agora diz o que a lista e; o que exige acao esta em bloco_alertas, no topo.
 
     Os descartes JA CONHECIDOS do dividend yield moram aqui pelo mesmo
-    criterio -- o descasamento de ADS do Yahoo e estrutural, a rotina o trata
+    criterio -- a diferenca entre data ex e caixa e estrutural, a rotina a trata
     sozinha --, numa linha so. Os NOVOS vao para o alerta (bloco_alertas).
     """
     conhecidos = [d for d in descartes if not d.get("novo")]

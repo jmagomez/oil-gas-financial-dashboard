@@ -472,7 +472,7 @@ footer a:hover{text-decoration:underline;}
   <div class="charts-grid" id="gridValuation">
     <div class="card"><div class="card-head"><div><h3>Múltiplo vs. retorno</h3><p class="note">EV/EBITDA (x) × ROE (%) · área da bolha = market cap · <span id="evNota"></span></p></div><div class="card-tools"><button class="btn icon" data-png="chBubble">PNG</button></div></div><div class="canvas-box tall"><canvas id="chBubble"></canvas></div></div>
     <div class="card"><div class="card-head"><div><h3>Dividend yield vs. FCF yield</h3><p class="note">Derivado · acima da diagonal, o caixa livre cobre o dividendo</p></div><div class="card-tools"><button class="btn icon" data-png="chYieldScatter">PNG</button></div></div><div class="canvas-box tall"><canvas id="chYieldScatter"></canvas></div></div>
-    <div class="card"><div class="card-head"><div><h3>Múltiplos de valuation</h3><p class="note">P/E (x) · snapshot de mercado &nbsp;|&nbsp; EV/EBITDA (x) · derivado, muda com o período</p></div><div class="card-tools"><button class="btn icon" data-png="chMultiples">PNG</button></div></div><div class="canvas-box"><canvas id="chMultiples"></canvas></div></div>
+    <div class="card"><div class="card-head"><div><h3>Múltiplos de valuation</h3><p class="note">P/E (x) · market cap ÷ lucro de 12 meses &nbsp;|&nbsp; EV/EBITDA (x) · muda com o período</p></div><div class="card-tools"><button class="btn icon" data-png="chMultiples">PNG</button></div></div><div class="canvas-box"><canvas id="chMultiples"></canvas></div></div>
     <div class="card"><div class="card-head"><div><h3>Valor da capacidade instalada</h3><p class="note">Derivado · enterprise value por barril/dia de produção (US$)</p></div><div class="card-tools"><button class="btn icon" data-png="chEvBoed">PNG</button></div></div><div class="canvas-box"><canvas id="chEvBoed"></canvas></div></div>
   </div>
 </section>
@@ -657,7 +657,7 @@ const METRICAS = {
 
   market_cap:         {label:'Market cap',                    grupo:'Mercado',     tipo:'money', fluxo:false, dec:0, get:(e)=>e.mercado.market_cap, melhor:'alto'},
   ev:                 {label:'Enterprise value',              grupo:'Mercado',     tipo:'money', fluxo:false, dec:0, derivado:true, get:(e,p)=>p.derivados.ev, melhor:'alto'},
-  pe:                 {label:'P/E',                           grupo:'Mercado',     tipo:'x',     fluxo:false, dec:2, get:(e)=>e.mercado.pe, melhor:'baixo'},
+  pe:                 {label:'P/E',                           grupo:'Mercado',     tipo:'x',     fluxo:false, dec:2, derivado:true, get:(e)=>e.mercado.pe, melhor:'baixo'},
   ev_ebitda_x:        {label:'EV / EBITDA',                   grupo:'Mercado',     tipo:'x',     fluxo:false, dec:2, derivado:true, get:(e,p)=>p.derivados.ev_ebitda_x, melhor:'baixo'},
   ev_por_boed_usd:    {label:'EV por boe/d',                  grupo:'Mercado',     tipo:'usd',   fluxo:false, dec:0, derivado:true, get:(e,p)=>p.derivados.ev_por_boed_usd, melhor:'baixo'},
   dividend_yield_pct: {label:'Dividend yield (mercado)',      grupo:'Mercado',     tipo:'pct',   fluxo:false, dec:2, get:(e)=>e.mercado.dividend_yield_pct, melhor:'alto'},
@@ -666,8 +666,7 @@ const METRICAS = {
   /* Remuneracao ao acionista EM CAIXA, 12 meses ate o trimestre mais recente.
      Lida sempre de q_recente: como os campos de mercado, nao muda com o seletor
      de periodo -- e um retorno corrente sobre o market cap de hoje. Totais da
-     companhia sobre o market cap da companhia: imune a razao de ADR, que
-     deixava o dividend yield de mercado da Shell 2x menor. */
+     companhia sobre o market cap da companhia: imune a razao de ADR. */
   dividend_yield_caixa_pct:{label:'Dividend yield (caixa, 12m)',grupo:'Mercado',  tipo:'pct',   fluxo:false, dec:2, derivado:true, get:(e)=>e.q_recente.derivados.dividend_yield_caixa_pct, melhor:'alto'},
   shareholder_yield_pct:{label:'Shareholder yield (div. + recompras, 12m)',grupo:'Mercado', tipo:'pct', fluxo:false, dec:2, derivado:true, get:(e)=>e.q_recente.derivados.shareholder_yield_pct, melhor:'alto'},
   distribuicao_fco_pct:{label:'Distribuição / FCO (12m)',      grupo:'Mercado',     tipo:'pct',   fluxo:false, dec:1, derivado:true, get:(e)=>e.q_recente.derivados.distribuicao_fco_pct, melhor:'alto'},
@@ -953,7 +952,7 @@ function renderKpis(){
         ${(() => {
           const dq = e.q_recente.derivados, cx = dq.dividend_yield_caixa_pct;
           const dy = cx ?? e.mercado.dividend_yield_pct;
-          return `<div class="kpi-row" title="${cx === null ? 'Yield de mercado (Yahoo): sujeito à razão de ADR' : 'Dividendos pagos em 12 meses ÷ market cap'}"><span>Div. yield ${cx === null ? '(mercado)' : '(caixa)'}</span><b class="num">${fmt(dy, 2)}%</b></div>`
+          return `<div class="kpi-row" title="${cx === null ? 'Proventos com data ex em 12 meses ÷ preço' : 'Dividendos pagos em 12 meses ÷ market cap'}"><span>Div. yield ${cx === null ? '(mercado)' : '(caixa)'}</span><b class="num">${fmt(dy, 2)}%</b></div>`
             + (() => {
               // Recompra concentrada num trimestre (Equinor: fatia do Estado) faz o
               // yield de 12 meses parecer recorrente quando e um pico.
@@ -1594,10 +1593,12 @@ const FORMULAS = [
   ['Receita e EBITDA por boe', 'valor ÷ (produção × dias do período)'],
   ['Dívida líquida', 'dívida bruta COM arrendamentos − caixa e aplicações de curto prazo, numa definição só para as sete e para todos os períodos; no ano fiscal, o saldo do 4T. Não é o número que cada empresa destaca (a BP divulga sem arrendamentos e sem híbridos) — e é por isso que compara: as definições das empresas divergem entre si'],
   ['Enterprise value', 'market cap + dívida líquida + participação de não controladores (saldo do fim do período). O EBITDA é consolidado a 100%: sem os minoritários no numerador, o múltiplo subestima quem tem subsidiária com sócio — na BP, ~16% do market cap'],
+  ['P/E', 'market cap ÷ lucro dos controladores nos últimos 12 meses (TTM). Vazio com prejuízo. Não muda com o seletor de período'],
+  ['Market cap', 'preço × ações do último balanço, na data da dívida líquida que entra no EV. Petrobras: cada classe ao seu preço'],
   ['EV por boe/d', 'EV ÷ produção diária'],
   ['FCF yield', 'FCF dos últimos 12 meses (TTM) ÷ market cap'],
-  ['Dividend yield (mercado)', 'o yield trailing do Yahoo, só quando o caixa pago o confirma (diferença de até 35%). Vazio (—) onde não confirma: para BP, Shell e Petrobras a fonte divide o dividendo da ação local pelo preço do ADS. Vazio, e não substituído pelo de caixa, para que a coluna tenha uma definição só'],
-  ['Dividend yield (caixa)', 'dividendos PAGOS nos últimos 12 meses (DFC) ÷ market cap. Totais da companhia: sem razão de ADR — o yield de mercado da Shell vinha 2× menor por dividir o dividendo por ação ordinária pelo preço do ADS, que vale duas'],
+  ['Dividend yield (mercado)', 'proventos com data ex nos últimos 12 meses, por ADS, ÷ preço. Só aparece quando o caixa pago o confirma (diferença de até 35%) e nenhum pagamento falta no histórico do Yahoo. Vazio (—), e não trocado pelo de caixa, para que a coluna tenha uma definição só'],
+  ['Dividend yield (caixa)', 'dividendos PAGOS nos últimos 12 meses (DFC) ÷ market cap. Totais da companhia: vale para as sete, com a mesma definição'],
   ['Shareholder yield', '(dividendos + recompras pagos em 12 meses) ÷ market cap — o retorno em caixa que as majors efetivamente entregam'],
   ['Distribuição / FCO', '(dividendos + recompras PAGOS em 12 meses) ÷ FCO de 12 meses. Não é a conta do guidance: a Shell guia 40–50% do CFFO <b>no ciclo</b> e conta a recompra <b>anunciada</b>; com recompra em valor fixo por trimestre, um ano de petróleo caro derruba o percentual pago sem que a política tenha mudado'],
   ['Concentração de recompras', 'maior trimestre de recompra ÷ recompras de 12 meses. Acima de 50%, o shareholder yield ganha um * no cartão: é pico, não ritmo (Equinor: a fatia do Estado norueguês é recomprada de uma vez, após a assembleia de maio)'],

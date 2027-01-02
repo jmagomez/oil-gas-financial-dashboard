@@ -10,22 +10,22 @@
    "Quando o balanço de um trimestre é promovido antes de a produção ser atualizada, o denominador dos indicadores por barril fica no trimestre anterior. O payload registra isso em derivados.producao_periodo_do_dado e derivados.producao_defasada, e o dashboard avisa — não é o mesmo que producao_proxy, que marca ausência total de produção.",
    "Shell 3T26: a aquisição da ARC Resources foi concluída no trimestre e soma cerca de 370 kboe/d. O salto do Integrated Gas de 631 para 772 kboe/d não é crescimento orgânico.",
    "Chevron 3T26: queda de 4.070 para 3.980 MBOED por menores entitlements (preço mais alto) e pelo conflito no Oriente Médio; a Venezuela entrou com um mês após a mudança para equivalência patrimonial.",
-   "Petrobras: demonstrações originais em BRL (S&P Global via stockanalysis.com); convertidas para USD usando taxa média implícita de ~R$5,58/US$ (FY2025) e ~R$5,25/US$ (Q1 2026). Métricas de mercado (Market Cap, P/E, EV/EBITDA, ROE, ROA, D/E, yield) já nativas em USD (ADR na NYSE).",
+   "Petrobras: demonstrações originais em BRL (S&P Global via stockanalysis.com); convertidas para USD usando taxa média implícita de ~R$5,58/US$ (FY2025) e ~R$5,25/US$ (Q1 2026). Cotação e proventos já nativos em USD (ADR na NYSE).",
    "Dívida líquida em UMA definição para as sete e para todos os períodos: dívida bruta com arrendamentos menos caixa e aplicações de curto prazo (Yahoo; Petrobras pela CVM). Não é o número que cada empresa destaca — a BP divulga 13.870 no 3T26, sem arrendamentos e sem híbridos; aqui são 26.563 — e é por isso que compara. O ano fiscal usa o saldo do 4T do mesmo ano. Até 11/2026 o FY2025 de BP e Shell vinha na metodologia própria de cada uma e o da BP era 22.200 contra 35.815 do 4T25 da série.",
    "BP FY2025: lucro líquido atribuível aos acionistas próximo de zero (US$ 55 milhões) por itens não-recorrentes; margem líquida quase nula no ano.",
    "Correção de curadoria (11/2026): Equinor e TotalEnergies apareciam em caixa líquido no FY2025 (−11.888 e −31.499) e no 1T26 (−4.209 e −34.142). Era sinal trocado — convenção 'Net Cash (Debt)' de agregador; a TotalEnergies reporta gearing de 15% no fim de 2025, e a série do Yahoo tem +32.907 no 4T25 e +30.991 no 2T26. O FY passou ao saldo do 4T25 e o 1T26 de seis empresas (curado à mão, com definições misturadas: o da BP era o número dela, 25.300) foi anulado para a coleta repreencher na definição única. O build agora acusa troca de sinal grande entre trimestres.",
    "Correção de curadoria (23/12/2026), contra os documentos das empresas: ExxonMobil 1T26 (lucro 4.470 → 4.183; EBITDA 12.060 → 14.033) e Chevron 1T26 (lucro 2.290 → 2.210; EBITDA 9.050 → 10.099) vinham de um agregador e não fechavam com os 9M26 do 8-K e do 10-Q; Equinor 1T26 usava receita com outras receitas (27.843 → 27.816), linha diferente da dos demais trimestres; TotalEnergies 3T26 somava ao capex os 114 negativos de alienações (4.563 → 4.449, a linha da DFC).",
    "ROE/ROA marcados como 'calculado' foram derivados (lucro líquido / patrimônio ou ativos médios) a partir de dados padronizados, não são números oficiais divulgados pelas empresas.",
-   "Market Cap, P/E, Dividend Yield e Preço são 'snapshot' de mercado em 31/12/2026, iguais para as colunas do ano fiscal e do trimestre. O EV/EBITDA NÃO é snapshot: é derivado (EV ÷ EBITDA de 12 meses), combina o market cap desse snapshot com a dívida líquida e o EBITDA de cada período, e por isso difere entre as duas colunas.",
+   "Market Cap, Dividend Yield e Preço são 'snapshot' de mercado em 31/12/2026, iguais para as colunas do ano fiscal e do trimestre. O P/E também vale para as duas: é o market cap desse snapshot ÷ lucro dos controladores em 12 meses. O EV/EBITDA NÃO é snapshot: é derivado (EV ÷ EBITDA de 12 meses), combina o market cap desse snapshot com a dívida líquida e o EBITDA de cada período, e por isso difere entre as duas colunas.",
    "Indicadores derivados (margem EBITDA, ND/EBITDA, conversão de FCF, capex/FCO, receita e EBITDA por boe, EV, EV por boe/d, FCF yield, cobertura de dividendos pelo FCF e run-rate trimestral) são calculados por build_dashboard.py a partir dos campos primários — não são números reportados pelas empresas. Fórmulas no README.",
    "Para comparar o trimestre com o ano fiscal, o dashboard usa base de 12 meses: soma dos quatro últimos trimestres (TTM) quando a janela está completa. O trimestre × 4 só entra como fallback explícito, quando falta trimestre na janela, e o campo 'base_12m' de cada indicador registra qual base alimentou o número: 'ttm', 'x4' ou 'fy'. A distinção não é cosmética: medido nos dados do 2T26, trimestre de pico, a anualização × 4 superestimava o FCF yield entre 54% e 176% e subestimava a alavancagem (ND/EBITDA) entre 8% e 40% — sempre na direção que faz a empresa parecer melhor.",
    "Produção da Equinor em FY2025: 2.137 mboe/d, do release do 4T25 e ano de 2025 da própria Equinor (total equity liquids and gas production). Até 11/2026 a fonte padronizada não trazia o número e os indicadores por boe do ano usavam a produção do trimestre como proxy.",
    "Shell: a empresa publica duas bases de produção. O total do grupo ('oil and gas production available for sale') dá FY2025 = 2800, base da coluna anual deste arquivo; a soma dos segmentos Upstream + Integrated Gas dá FY2025 = 2759. A série TRIMESTRAL (histórico e q_recente) usa a soma dos segmentos. As duas colunas estão em bases diferentes — divergem em ~1,5%.",
-   "Petrobras — market cap: soma das duas classes, cada uma ao seu preço em Nova York (ordinária, PBR; preferencial, PBR-A), com as quantidades do Estatuto Social (7.442.231.382 ON e 5.446.501.379 PN; cada ADR vale duas ações). Até dezembro de 2026 o valor vinha direto do Yahoo, que avalia todas as ações pelo preço da ordinária e por isso o superestimava. O preço e o P/E exibidos são os da ordinária.",
+   "Petrobras — market cap: soma das duas classes, cada uma ao seu preço em Nova York (ordinária, PBR; preferencial, PBR-A), com as quantidades do Estatuto Social (7.442.231.382 ON e 5.446.501.379 PN; cada ADR vale duas ações). Até dezembro de 2026 o valor vinha direto do Yahoo, que avalia todas as ações pelo preço da ordinária e por isso o superestimava. O preço exibido é o da ordinária; o P/E usa o valor das duas classes.",
    "EV inclui a participação de não controladores (saldo do fim do período; no ano fiscal, o do 4T): o EBITDA é consolidado a 100%, então o numerador também precisa ser. Na BP são US$ 17,4 bi em 30/09/2026 (release do 3T26), ~16% do market cap. Enquanto a coleta não traz o saldo de uma empresa, o payload marca derivados.ev_inclui_nao_controladores = false e a seção de valuation lista quem está sem.",
    "BP — recompras da DFC do release do 3T26 (Net issue (repurchase) of shares): 750 no 3T25, 562 no 1T26 e zero no 2T26 e no 3T26; a BP passou a destinar o caixa excedente a reduzir a dívida. O Yahoo omite a linha quando ela é zero e não trazia o 3T25, o que deixava a BP sem shareholder yield e rebaixava o radar inteiro para a base de dividendos.",
    "Preço realizado de líquidos (US$/bbl), 3T26, do release de cada empresa — e as definições NÃO são iguais, o que está em proveniencia.preco_realizado de cada uma: BP, Chevron, Equinor e TotalEnergies publicam líquidos (petróleo + NGL); a Shell só por segmento (usamos o Upstream); a ExxonMobil só petróleo, sem NGL (média EUA/fora ponderada pela produção); a Petrobras não publica (o E&P vende ao refino em paridade com o Brent) e fica nula. Captura = realizado ÷ Brent médio do mesmo trimestre. Leia a captura dentro de cada empresa ao longo do tempo, não como ranking entre elas: NGL a ~40% do Brent derruba a média de quem o inclui. O campo não é carregado para o trimestre seguinte: ao sair um balanço novo ele fica vazio até a curadoria.",
-   "Correção (12/2026) — dividend yield de BP, Shell e Petrobras. Os 5,34% da Petrobras publicados até então eram um valor preso na rotina desde 20/07/2026. O Yahoo calcula o yield dividindo o dividendo da ação ordinária, na moeda local, pelo preço do ADS: BP (ADS = 6 ordinárias) vinha ~0,77% em vez de ~4,5%; Shell (ADS = 2) ~1,6% em vez de ~3,1%; Petrobras (ADS = 2, dividendo em BRL) ~23% em vez de ~6%. A rotina de mercado cruza o yield da fonte com os dividendos pagos em 12 meses ÷ market cap e, quando divergem em mais de 35%, descarta o da fonte e deixa o campo de mercado VAZIO para essas três empresas (até 12/12/2026 gravava ali o de caixa, o que misturava duas definições na mesma coluna). O yield de caixa, que existe para as sete, é o usado nos cartões, no e-mail, no gráfico de yields e no radar. Na Petrobras o número muda muito com o critério: o dashboard usa o dividendo pago nos 12 meses até o último balanço, como nas demais; pelo critério de data ex contam também proventos pagos depois dele ou ainda a pagar. Só em dezembro de 2026 a ação ficou ex de R$ 2,40 (R$ 1,21 com pagamento em 23/12/2026 e R$ 1,19 em fevereiro e março de 2027), que só entram aqui com os balanços do 4T26 em diante."
+   "Múltiplos calculados aqui (01/2027). Até então o P/E, o market cap e o dividend yield de mercado vinham prontos do Yahoo, por um caminho que só atende quem imita navegador. Agora: market cap = preço × ações do último balanço (÷ ordinárias por ADS: 2 na Shell, 6 na BP, 2 na Petrobras); P/E = market cap ÷ lucro dos controladores em 12 meses; dividend yield de mercado = proventos com data ex em 12 meses ÷ preço, os três na moeda do ADS. Com os preços de 31/12/2026, o P/E fica de 2% a 5% menor e o market cap sobe 1,9% na Shell e 1,3% na TotalEnergies, porque o Yahoo usava uma contagem de ações posterior ao balanço. O yield de Shell e BP, vazio desde 12/2026 porque o Yahoo dividia o dividendo da ação local pelo preço do ADS, volta a existir. O campo fica vazio quando diverge mais de 35% do caixa pago em 12 meses (Petrobras, que declara num trimestre e paga em outro) ou quando falta pagamento no histórico do Yahoo (TotalEnergies, o de junho de 2026). O yield de caixa, que existe para as sete, é o usado nos cartões, no e-mail, no gráfico de yields e no radar."
   ],
   "versao_dados": "1.2",
   "atualizado_em": "2027-01-01",
@@ -144,9 +144,9 @@
    },
    "mercado": {
     "market_cap": 667891,
-    "pe": 16.84,
     "dividend_yield_pct": 2.55,
-    "preco_acao": 163.73
+    "preco_acao": 163.73,
+    "pe": 16.44
    },
    "historico": [
     {
@@ -440,9 +440,9 @@
    },
    "mercado": {
     "market_cap": 421217,
-    "pe": 15.85,
     "dividend_yield_pct": 3.31,
-    "preco_acao": 215.87
+    "preco_acao": 215.87,
+    "pe": 15.61
    },
    "historico": [
     {
@@ -731,9 +731,9 @@
    },
    "mercado": {
     "market_cap": 277471,
-    "pe": 8.62,
     "dividend_yield_pct": null,
-    "preco_acao": 99.26
+    "preco_acao": 99.26,
+    "pe": 8.48
    },
    "historico": [
     {
@@ -1021,9 +1021,9 @@
    },
    "mercado": {
     "market_cap": 114439,
-    "pe": 13.11,
     "dividend_yield_pct": null,
-    "preco_acao": 44.43
+    "preco_acao": 44.43,
+    "pe": 12.68
    },
    "historico": [
     {
@@ -1316,9 +1316,9 @@
    },
    "mercado": {
     "market_cap": 93629,
-    "pe": 8.23,
     "dividend_yield_pct": 3.97,
-    "preco_acao": 39.66
+    "preco_acao": 39.66,
+    "pe": 7.93
    },
    "historico": [
     {
@@ -1611,9 +1611,9 @@
    },
    "mercado": {
     "market_cap": 185049,
-    "pe": 8.48,
     "dividend_yield_pct": 4.81,
-    "preco_acao": 84.97
+    "preco_acao": 84.97,
+    "pe": 8.25
    },
    "historico": [
     {
@@ -1901,9 +1901,9 @@
    },
    "mercado": {
     "market_cap": 101515,
-    "pe": 3.92,
     "dividend_yield_pct": null,
-    "preco_acao": 16.53
+    "preco_acao": 16.53,
+    "pe": 3.72
    },
    "historico": [
     {

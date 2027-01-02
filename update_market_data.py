@@ -2,7 +2,9 @@
 """Atualiza os dados de MERCADO do indicadores_oleo_gas.json.
 
 Campos atualizados (bloco "mercado" de cada empresa):
-    preco_acao, market_cap, pe, dividend_yield_pct
+    preco_acao, market_cap, dividend_yield_pct
+
+P/E e EV/EBITDA nao vem da fonte: build_dashboard.py os calcula com o balanco.
 
 Os dados FUNDAMENTAIS (receita, EBITDA, capex, divida liquida, producao...)
 NAO sao tocados: continuam curados a mao a cada balanco. Esta rotina cuida
@@ -19,7 +21,7 @@ Principios de projeto
    Reserializar com json.dump() inflaria o arquivo de 11 KB para 13 KB e
    trocaria todas as linhas. Por isso a escrita e uma substituicao cirurgica
    de texto: um commit diario mexe em ~9 linhas, e o historico continua legivel.
-3. Rede isolada. Toda a rede vive em `busca_cotacoes`. O resto do modulo e
+3. Rede isolada. Toda a rede vive em `cotacoes_yahoo`. O resto do modulo e
    funcao pura, testavel sem internet (ver tests/test_update_market.py).
 4. Nenhuma fonte de mercado se valida sozinha. O dividend yield do Yahoo e
    CRUZADO com uma estimativa independente que ja vive no JSON: dividendos
@@ -55,17 +57,18 @@ from pathlib import Path
 from typing import Any
 
 import build_dashboard as bd
+import cotacoes_yahoo
 import escrita_cirurgica as ec
+import ptax
 from calendario_nyse import BRASILIA, NOVA_YORK, pregao_aberto, ultimo_pregao_encerrado
 from mercado_comum import SEGUNDA_CLASSE, arredonda, soma_classes, valida
 from mercado_comum import formata_numero as _formata_numero
-from mercado_comum import primeiro_numero as _primeiro
 
 RAIZ = Path(__file__).resolve().parent
 JSON_DADOS = RAIZ / "indicadores_oleo_gas.json"
 
 # Ordem das chaves dentro do bloco "mercado", preservada na reescrita.
-ORDEM_MERCADO = ["market_cap", "pe", "dividend_yield_pct", "preco_acao"]
+ORDEM_MERCADO = ["market_cap", "dividend_yield_pct", "preco_acao"]
 
 
 # ---------------------------------------------------------------------------
@@ -115,8 +118,8 @@ class Relatorio:
           critica (ou nao ha como cruzar e nao ha anterior). A fonte MUDOU, ou a
           janela de caixa quebrou: vai para "Exige atencao".
         * novo=False: o campo ja estava vazio por descarte anterior. E a
-          caracteristica estavel (o descasamento de ADS do Yahoo para BP, Shell
-          e Petrobras): vai para as ressalvas, numa linha so e sem os numeros
+          caracteristica estavel (data ex longe do caixa na Petrobras, pagamento
+          que falta no historico da TotalEnergies): vai para as ressalvas, numa linha so e sem os numeros
           do dia -- numero que muda todo dia num bloco de "caracteristicas
           estaveis" e contradicao, e o leitor aprende a nao ler.
         """
@@ -177,7 +180,7 @@ class Relatorio:
 
 
 # ---------------------------------------------------------------------------
-# Camada de rede (unico ponto que fala com a internet)
+# Consulta
 # ---------------------------------------------------------------------------
 # Tentativas extras para os tickers que nao responderam na primeira consulta (ver
 # docstring de `busca_cotacoes`). Cada posicao e a espera, em segundos, antes
@@ -187,159 +190,36 @@ class Relatorio:
 ESPERA_ENTRE_TENTATIVAS_S: tuple[float, ...] = (20.0, 60.0)
 
 
-def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, float | None]]:
-    """Busca dados de mercado no Yahoo Finance via yfinance.
+def busca_cotacoes(tickers: list[str]) -> dict[str, dict[str, Any]]:
+    """Consulta cada papel no Yahoo (ver `cotacoes_yahoo`). Devolve {ticker: campos}.
 
-    Devolve {ticker: {campo: valor|None}}. Ticker ausente do dicionario =
-    falha total naquele simbolo. Nao levanta excecao por ticker individual:
-    uma indisponibilidade pontual nao pode derrubar a rotina inteira.
+    Ticker ausente do dicionario = falha total naquele simbolo. Nao levanta por ticker: uma
+    indisponibilidade pontual nao pode derrubar a rotina inteira.
 
-    RATE LIMIT DO CRUMB DO YAHOO, medido em producao (dezembro/2026). O
-    yfinance negocia um "crumb" antes de responder qualquer ticker; quando o
-    Yahoo limita essa negociacao (HTTP 429, "Crumb fetch rate-limited"), TODOS
-    os tickers da execucao falham em seguida com 401 "Invalid Crumb" -- nao e
-    falha pontual de simbolo, e falha do passo que precede toda consulta. Os
-    runs #105-#109, #117, #120 e #121 do workflow `atualiza-mercado.yml`
-    cairam assim, intercalados com runs OK minutos ou horas depois -- padrao
-    mais compativel com bloqueio por IP do pool de runners do GitHub Actions
-    (variavel por runner) do que com a taxa de pedido deste script (sao so 7
-    tickers).
-
-    Por isso esta funcao tenta de novo os tickers que faltaram, com espera,
-    antes de devolver -- mas SEM ilusao sobre o que isso resolve: se o
-    bloqueio for por IP, tentar de novo no MESMO runner (mesmo IP, mesmo
-    processo) nao muda o IP nem o crumb negociado, so gasta
-    `sum(ESPERA_ENTRE_TENTATIVAS_S)` segundos a mais. A segunda tentativa so
-    ajuda na fatia dos casos em que o 429 e transitorio o bastante para passar
-    minutos depois -- e e exatamente por isso que a maioria dos runs vermelhos
-    listados acima tinha um run OK do lado. Quando nao passa, quem recupera o
-    dado e a proxima execucao agendada ou uma reexecucao manual, que ja era a
-    pratica usada (ver runs "Manually run" na mesma janela dos runs
-    vermelhos) -- esta funcao nao substitui isso, so reduz quantas vezes e
-    preciso recorrer a ela.
+    Repete so quem faltou. Antes a repeticao exigia que TODOS falhassem: com um ticker fora, a
+    carga gravava `pregao_mercado` de hoje, a proxima execucao via "ja esta no arquivo" e o
+    preco velho dele ficava ate o pregao seguinte.
     """
-    try:
-        import yfinance  # type: ignore
-    except ImportError:  # pragma: no cover - ambiente sem a dependencia
-        raise SystemExit(
-            "yfinance nao instalado. Rode: pip install -r requirements-market.txt"
-        ) from None
-
-    def _consulta_uma_vez(pendentes: list[str]) -> dict[str, dict[str, float | None]]:
-        saida: dict[str, dict[str, float | None]] = {}
-        for ticker in pendentes:
-            try:
-                info = yfinance.Ticker(ticker).info or {}
-            except Exception as exc:  # pragma: no cover - depende da rede
-                print(f"  ! {ticker}: falha ao consultar ({exc.__class__.__name__}: {exc})")
-                continue
-            if not info:  # pragma: no cover - depende da rede
-                print(f"  ! {ticker}: resposta vazia")
-                continue
-            saida[ticker] = extrai_campos(info)
-        return saida
-
-    # Repete so quem faltou. Antes a repeticao exigia que TODOS falhassem: com um
-    # ticker fora, a carga gravava `pregao_mercado` de hoje, a proxima execucao via
-    # "ja esta no arquivo" e o preco velho dele ficava ate o pregao seguinte.
-    saida = _consulta_uma_vez(tickers)
-    for tentativa, espera in enumerate(ESPERA_ENTRE_TENTATIVAS_S, start=1):
+    saida: dict[str, dict[str, Any]] = {}
+    for tentativa, espera in enumerate((0.0, *ESPERA_ENTRE_TENTATIVAS_S)):
         pendentes = [t for t in tickers if t not in saida]
         if not pendentes:
             break
-        print(
-            f"  ! sem resposta: {', '.join(pendentes)} (possivel rate limit do crumb do Yahoo); "
-            f"nova tentativa em {espera:.0f}s ({tentativa}/{len(ESPERA_ENTRE_TENTATIVAS_S)})"
-        )
-        time.sleep(espera)
-        saida.update(_consulta_uma_vez(pendentes))
+        if tentativa:
+            print(f"  ! sem resposta: {', '.join(pendentes)}; nova tentativa em {espera:.0f}s "
+                  f"({tentativa}/{len(ESPERA_ENTRE_TENTATIVAS_S)})")
+            time.sleep(espera)
+        for ticker in pendentes:
+            if cotacao := cotacoes_yahoo.busca(ticker, ptax.AGENTE, tentativa):
+                saida[ticker] = cotacao
     return saida
 
 
-# Faixa de plausibilidade do dividend yield CALCULADO, em pontos percentuais.
-#
-# NAO e a mesma coisa que FAIXAS["dividend_yield_pct"], que vai de 0 a 25: la o
-# piso e zero de proposito, porque empresa que nao paga dividendo tem yield
-# zero DE VERDADE. Esta faixa julga o resultado de uma divisao, e serve para
-# erro grosseiro de unidade -- nao para descasamento fino (ver a armadilha de
-# ADR no docstring abaixo, que passa por esta faixa sem ser notada).
-YIELD_PLAUSIVEL_PCT = (0.5, 50.0)
-
-
-def _yield_plausivel(valor: float) -> bool:
-    minimo, maximo = YIELD_PLAUSIVEL_PCT
-    return minimo <= valor <= maximo
-
-
-def normaliza_yield(info: dict[str, Any], preco: float | None) -> float | None:
-    """Devolve o dividend yield em pontos percentuais.
-
-    ORDEM DE PREFERENCIA, e por que ela mudou.
-
-    A versao anterior comecava pelo calculo explicito `taxa / preco`, com o
-    argumento de que taxa e preco nao tem ambiguidade de unidade -- ao
-    contrario de `dividendYield`, que o yfinance ja devolveu como fracao
-    (0.0278) e como percentual (2.78) em versoes diferentes. O argumento
-    estava certo sobre a ambiguidade de escala e errado sobre o resto: o
-    calculo explicito troca uma ambiguidade por outra.
-
-    ARMADILHA DE ADR, encontrada em producao com a BP. O
-    `trailingAnnualDividendRate` veio 0.34, que e o dividendo anual por acao
-    ORDINARIA, enquanto `preco` e por ADS -- e 1 ADS da BP equivale a 6 acoes
-    ordinarias (Form 20-F; 2025 pagou 8,000 + 8,000 + 8,320 + 8,320 centavos
-    por ordinaria, ou 195,84 centavos por ADS). A divisao dava 0,76% em vez de
-    ~4,7%: erro de 6x, do tamanho exato da razao do ADS.
-
-    O detalhe que importa: 0,76% esta DENTRO de qualquer faixa de
-    plausibilidade razoavel. Nao ha teto nem piso absoluto que pegue isso, e
-    por isso a correcao nao e uma faixa -- e a ordem das fontes.
-
-    `trailingAnnualDividendYield` resolve a ambiguidade de ESCALA (e sempre
-    fracao), e por isso vem primeiro. Esta funcao so trata escala.
-
-    CORRECAO DE UMA AFIRMACAO ANTERIOR, desmentida pela producao. A versao
-    anterior deste texto dizia que esse campo "nao tem risco de razao de ADR"
-    porque o Yahoo o calcula "sobre a mesma base do preco que ele publica".
-    Nao calcula: BP (ADS = 6 ordinarias), Shell (ADS = 2) e Petrobras (ADS = 2,
-    dividendo em BRL) continuaram chegando errados DEPOIS da troca de ordem --
-    0,77%, ~1,6% e ~23% -- porque o numerador segue na base da acao ordinaria
-    (e da moeda local) e o denominador na do ADS. Trocar a ordem das fontes
-    nunca podia consertar isso: todas as fontes do Yahoo partem do mesmo par
-    taxa/preco descasado.
-
-    Quem trata o NIVEL e `arbitra_yield`, que cruza este numero com os
-    dividendos pagos em 12 meses. Esta funcao continua devolvendo o que o
-    Yahoo diz, so que em pontos percentuais.
-    """
-    # 1) Yield pronto, em fracao, coerente com o preco do proprio Yahoo.
-    fracao = _primeiro(info, "trailingAnnualDividendYield")
-    if fracao is not None:
-        convertido = fracao * 100
-        if fracao == 0 or _yield_plausivel(convertido):
-            return convertido
-
-    # 2) Calculo explicito. Vulneravel a razao de ADR; pega erro grosseiro.
-    taxa = _primeiro(info, "trailingAnnualDividendRate", "dividendRate")
-    if taxa is not None and preco:
-        calculado = taxa / preco * 100
-        if taxa == 0 or _yield_plausivel(calculado):
-            return calculado
-
-    # 3) Campo ambiguo, desambiguado por magnitude: nenhuma major de oleo e gas
-    #    paga menos de 0,5% nem mais de 50%, entao <= 0.5 so pode ser fracao.
-    bruto = _primeiro(info, "dividendYield")
-    if bruto is None:
-        return None
-    return bruto * 100 if bruto <= 0.5 else bruto
-
-
-# Regua do cruzamento: razao maxima entre o yield de caixa e o do Yahoo para os
-# dois contarem como o mesmo fenomeno. Vem de dados reais (08/12/2026):
-#   - quem esta certo diverge de 1,0x a 1,03x (XOM, CVX, EQNR, TTE) -- pago e
-#     declarado andam juntos na maior parte do tempo;
-#   - o descasamento de ADS e sempre >= 2x (Shell 1,93x, BP ~6x);
-#   - a Petrobras paga num ano e declara em outro: declarado e pago chegam a
-#     ~1,4x sem que haja erro.
+# Regua do cruzamento: razao maxima entre o yield de caixa e o de proventos por data
+# ex para os dois contarem como o mesmo fenomeno. Vem de dados reais (31/12/2026):
+#   - quem esta certo diverge no maximo 4% (XOM, CVX, SHEL, BP, EQNR);
+#   - erro de ADS ou de moeda e sempre >= 2x;
+#   - a Petrobras declara num trimestre e paga em outro: 0,68x, sem que haja erro.
 # 1,35x e a mesma regua de `build_dashboard.validate` (que acusa a divergencia
 # na tela); a igualdade entre as duas e travada em tests/test_update_market.py.
 RAZAO_MAX_CRUZAMENTO = 1.35
@@ -361,7 +241,7 @@ ORIGEM_DESCARTADO = "descartado"
 
 @dataclass(frozen=True)
 class DecisaoYield:
-    """O que fazer com o dividend yield que o Yahoo devolveu."""
+    """O que fazer com o dividend yield calculado dos proventos do Yahoo."""
 
     valor: float | None
     origem: str  # ORIGEM_FONTE | ORIGEM_DESCARTADO
@@ -397,19 +277,22 @@ def yield_de_caixa_pct(empresa: dict[str, Any], market_cap: float | None) -> flo
     return pago / market_cap * 100.0
 
 
-def arbitra_yield(bruto: float | None, caixa: float | None) -> DecisaoYield:
-    """Decide entre o yield do Yahoo e o de caixa. Funcao pura.
+def arbitra_yield(bruto: float | None, caixa: float | None, motivo: str = "") -> DecisaoYield:
+    """Decide se o yield dos proventos (data ex) vale, contra o de caixa. Funcao pura.
 
     - Sem caixa: nao ha com o que cruzar. Devolve o da fonte, `cruzado=False`
       -- e quem chama mantem as defesas antigas (faixa + limite de variacao).
-    - Fonte ausente: nada a gravar; o valor anterior fica (caminho antigo).
-    - Dentro da regua: o do Yahoo vale. Ele mede o dividendo DECLARADO (e o
-      mais proximo do que o investidor ve), o de caixa mede o PAGO.
+    - Fonte ausente com `motivo` (falta pagamento no historico): campo vazio.
+    - Fonte ausente sem motivo: nada a gravar; o valor anterior fica.
+    - Dentro da regua: o da fonte vale. Ele mede o provento por data ex (o que
+      o investidor ve), o de caixa mede o PAGO ate o ultimo balanco.
     - Fora da regua: o da fonte e DESCARTADO e o campo fica vazio; a razao fica
-      registrada. Razao perto de 2 ou de 6 e a razao do ADS; fora disso,
-      suspeite de moeda (Petrobras). O yield de caixa NAO e gravado no lugar --
+      registrada. Razao perto de 2 ou de 6 e a razao do ADS; perto de 0,7, na
+      Petrobras, provento declarado e ainda nao pago. O yield de caixa NAO e gravado no lugar --
       ver ORIGEM_DESCARTADO.
     """
+    if bruto is None and motivo:
+        return DecisaoYield(None, ORIGEM_DESCARTADO, cruzado=caixa is not None, motivo=motivo)
     if caixa is None:
         return DecisaoYield(bruto, ORIGEM_FONTE, cruzado=False)
     if bruto is None:
@@ -422,8 +305,8 @@ def arbitra_yield(bruto: float | None, caixa: float | None) -> DecisaoYield:
             None, ORIGEM_DESCARTADO, cruzado=True, razao=razao, valor_fonte=bruto,
             motivo=(
                 f"yield da fonte {bruto:.2f}% diverge do de caixa em 12 meses {caixa:.2f}% "
-                f"(razao {razao:.2f}x, limite {RAZAO_MAX_CRUZAMENTO}x) -- tipico de razao de ADS "
-                "ou de moeda diferente entre dividendo e preco"
+                f"(razao {razao:.2f}x, limite {RAZAO_MAX_CRUZAMENTO}x) -- provento declarado e "
+                "nao pago, ou razao de ADS"
             ),
         )
     # Fonte diz zero e o caixa diz que houve pagamento: o zero nao e critico.
@@ -439,46 +322,16 @@ def arbitra_yield(bruto: float | None, caixa: float | None) -> DecisaoYield:
 VAR_DIA_MAX_PCT = 25.0
 
 
-def variacao_ultimo_pregao(info: dict[str, Any]) -> float | None:
-    """Variacao % do ultimo pregao: fechamento (ou ultimo preco) / fechamento anterior.
+def variacao_ultimo_pregao(preco: float | None, anterior: float | None) -> float | None:
+    """Variacao % do ultimo pregao: fechamento / fechamento anterior, da MESMA resposta.
 
-    Por que nao a diferenca entre duas execucoes da rotina (o que o e-mail usava
-    ate 12/12/2026): execucao nao e pregao. Uma reexecucao no mesmo dia dava
-    "—" para as sete; um dia de falha fazia a coluna "Var. dia" mostrar dois
-    pregoes somados. O par preco/fechamento anterior vem da MESMA resposta da
-    fonte, entao mede exatamente um pregao, rode a rotina quando rodar.
-
-    Calculado, e nao lido de `regularMarketChangePercent`: esse campo ja veio
-    como fracao e como percentual em versoes diferentes do yfinance -- a mesma
-    armadilha de escala do dividend yield (ver `normaliza_yield`).
-
-    So com `regularMarketPrice`/`currentPrice`: quando o preco cai para o
-    proprio `previousClose` (ver `extrai_campos`), a conta daria 0% falso.
+    Nao e a diferenca entre duas execucoes da rotina (o que o e-mail usava ate 12/12/2026):
+    uma reexecucao no mesmo dia dava "—" para as sete, e um dia de falha somava dois pregoes.
     """
-    preco = _primeiro(info, "regularMarketPrice", "currentPrice")
-    anterior = _primeiro(info, "regularMarketPreviousClose", "previousClose")
-    if preco is None or not anterior or anterior <= 0 or preco <= 0:
+    if not preco or not anterior or anterior <= 0 or preco <= 0:
         return None
     var = (preco / anterior - 1) * 100
     return round(var, 2) if abs(var) <= VAR_DIA_MAX_PCT else None
-
-
-def extrai_campos(info: dict[str, Any]) -> dict[str, float | None]:
-    """Traduz o dicionario cru do Yahoo para o formato do nosso JSON.
-
-    `var_dia_pct` nao e campo do JSON (nao esta em ORDEM_MERCADO): segue so
-    para o relatorio da execucao.
-    """
-    preco = _primeiro(info, "regularMarketPrice", "currentPrice", "previousClose")
-    market_cap = _primeiro(info, "marketCap")
-    return {
-        "preco_acao": preco,
-        # Yahoo devolve market cap em unidades; nosso JSON guarda US$ milhoes.
-        "market_cap": market_cap / 1e6 if market_cap is not None else None,
-        "pe": _primeiro(info, "trailingPE"),
-        "dividend_yield_pct": normaliza_yield(info, preco),
-        "var_dia_pct": variacao_ultimo_pregao(info),
-    }
 
 
 def aplica_cotacoes(
@@ -503,8 +356,11 @@ def aplica_cotacoes(
             rel.falhou(ticker, "sem resposta da fonte; bloco mantido integralmente")
             continue
 
-        if recebido.get("var_dia_pct") is not None:
-            rel.variacao_dia[ticker] = recebido["var_dia_pct"]
+        variacao = variacao_ultimo_pregao(
+            recebido.get("preco_acao"), recebido.get("fechamento_anterior")
+        )
+        if variacao is not None:
+            rel.variacao_dia[ticker] = variacao
 
         houve_campo_valido = False
         ausentes: list[tuple[str, str, Any]] = []
@@ -516,7 +372,7 @@ def aplica_cotacoes(
                 # market_cap vem antes do yield em ORDEM_MERCADO: o cruzamento
                 # usa o valor de hoje, ja validado.
                 caixa = yield_de_caixa_pct(empresa, atual.get("market_cap"))
-                decisao = arbitra_yield(bruto, caixa)
+                decisao = arbitra_yield(bruto, caixa, recebido.get("motivo_sem_yield", ""))
                 if decisao.origem == ORIGEM_DESCARTADO:
                     rel.descartou(ticker, campo, decisao, caixa, novo=anterior is not None)
                     if anterior is not None:
@@ -559,8 +415,7 @@ def aplica_cotacoes(
 
         if houve_campo_valido:
             rel.tickers_ok.append(ticker)
-            # O Yahoo omite o P/E de quem deu prejuizo em 12 meses. Manter o anterior
-            # calado deixaria um multiplo velho ao lado do preco de hoje, para sempre.
+            # Manter o anterior calado deixaria um numero velho ao lado do preco de hoje.
             for campo, motivo, anterior in ausentes:
                 rel.ausencias.append(
                     {"ticker": ticker, "campo": campo, "motivo": motivo, "mantido": anterior}
@@ -621,43 +476,6 @@ def _agora() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _diagnostico_do_yfinance() -> None:
-    """Compara a versao instalada do yfinance com a candidata, em --dry-run.
-
-    Por que pendurado aqui, e nao num passo novo de workflow: o GitHub App que
-    escreve neste repositorio nao tem a permissao `workflows` e nao pode cria-lo
-    (403, "refusing to allow a GitHub App to create or update workflow"). A
-    entrada `dry_run` de atualiza-mercado.yml ja existe e ja chega aqui como
-    `--dry-run`, entao o diagnostico fica a um disparo manual de distancia sem
-    que nenhum arquivo de workflow mude.
-
-    Por que em --dry-run e nao sempre: `--dry-run` quer dizer "mostre o que
-    mudaria sem gravar", e uma troca de versao da biblioteca de cotacao e
-    exatamente isso. Alem de ser acao humana deliberada -- na rotina agendada o
-    padrao e `dry_run: false` --, o que torna aceitavel o custo de instalar a
-    candidata, alguns minutos.
-
-    Nao roda sob pytest (a suite nao pode depender de rede nem de pip) e pode
-    ser desligado com SEM_DIAGNOSTICO_YFINANCE=1.
-    """
-    if "pytest" in sys.modules or os.environ.get("SEM_DIAGNOSTICO_YFINANCE"):
-        return
-    try:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import diagnostico_yfinance
-    except Exception as exc:  # noqa: BLE001
-        print(f"\n[diagnostico do yfinance] indisponivel: {type(exc).__name__}: {exc}")
-        return
-    print()
-    try:
-        diagnostico_yfinance.main()
-    except Exception as exc:  # noqa: BLE001
-        # Diagnostico que derruba a rotina que ele deveria apenas informar seria
-        # pior do que diagnostico nenhum.
-        print(f"[diagnostico do yfinance] falhou: {type(exc).__name__}: "
-              f"{str(exc)[:200]}")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="mostra o que mudaria, sem escrever")
@@ -670,11 +488,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mesmo-pregao", action="store_true",
                         help="consulta mesmo que o fechamento do ultimo pregao ja esteja no arquivo")
     args = parser.parse_args(argv)
-
-    if args.dry_run:
-        # Antes de tudo, e nao no fim: com o pregao aberto, ou sem mudanca desde a
-        # ultima carga, a rotina retorna cedo e o diagnostico nunca rodava.
-        _diagnostico_do_yfinance()
 
     agora = _agora()
     bruto = args.json.read_text(encoding="utf-8")
@@ -717,6 +530,13 @@ def main(argv: list[str] | None = None) -> int:
     extras = [c.simbolo for t, c in SEGUNDA_CLASSE.items() if t in tickers]
     cotacoes = soma_classes(busca_cotacoes(tickers + extras))
 
+    if args.dry_run:  # ENSAIO TEMPORARIO
+        print("ENSAIO", json.dumps(cotacoes, default=str))
+        for t in tickers + ["PBR-A"]:
+            try:
+                print("ENSAIO moeda", t, cotacoes_yahoo._serie(t, cotacoes_yahoo.RECEITA, cotacoes_yahoo.SERVIDORES[1], ptax.AGENTE))
+            except Exception as exc:
+                print("ENSAIO moeda", t, repr(exc))
     finais, rel = aplica_cotacoes(dados, cotacoes, forcar=args.forcar)
     # Com --intradiario o preco e do pregao em curso, nao de um fechamento.
     rel.pregao = None if pregao_aberto(agora) else pregao.isoformat()

@@ -382,6 +382,17 @@ def _dividendo_de_referencia(div_12m, market_cap, dividend_yield_pct):
     return dividendos, base_dividendo
 
 
+def preco_lucro(market_cap, ttm):
+    """P/E: market cap / lucro dos controladores em 12 meses. None sem janela ou com prejuizo.
+
+    Derivado, como o EV/EBITDA. Ate 01/2027 vinha pronto do Yahoo, por um caminho que so
+    atende quem imita navegador, e usava um lucro por acao diluido que nao esta no arquivo.
+    Medido com os precos de 31/12/2026, o daqui sai de 2% a 5% menor.
+    """
+    lucro = ttm.get("lucro_liquido") if ttm else None
+    return arred(div(market_cap, lucro)) if lucro and lucro > 0 else None
+
+
 def derivar_periodo(empresa, period_key, ttm=None):
     """Indicadores derivados de um período (anual ou q_recente).
 
@@ -607,7 +618,7 @@ BASES_RETORNO_ACIONISTA = [
      lambda e: e["q_recente"]["derivados"].get("shareholder_yield_pct")),
     ("dividend_yield_caixa", "dividendos pagos em 12 meses / market cap",
      lambda e: e["q_recente"]["derivados"].get("dividend_yield_caixa_pct")),
-    ("dividend_yield_mercado", "dividend yield de mercado (Yahoo) -- sujeito a razao de ADR",
+    ("dividend_yield_mercado", "dividend yield de mercado (proventos por data ex / preco)",
      lambda e: e["mercado"].get("dividend_yield_pct")),
 ]
 
@@ -658,6 +669,7 @@ def enriquecer(data):
     for e in data["empresas"]:
         ttm = calcular_ttm(e)
         e["ttm"] = ttm
+        e["mercado"]["pe"] = preco_lucro(e["mercado"].get("market_cap"), ttm)
         for period_key in ("anual", "q_recente"):
             e[period_key]["derivados"] = derivar_periodo(e, period_key, ttm)
             consolidar_margem(e[period_key])
@@ -778,7 +790,7 @@ def validate(data):
                 problems.append(
                     f"{e['ticker']}: dividend yield de mercado de {num_br(mercado)}% contra "
                     f"{num_br(caixa)}% do caixa pago em 12 meses (razão {num_br(razao)}×) — "
-                    "suspeita de razão de ADR na fonte de mercado"
+                    "confira os proventos e a razão de ADS"
                 )
     af = anos_fiscais(data["empresas"])
     if not af["uniforme"]:
@@ -846,9 +858,8 @@ def validate(data):
                 problems.append(
                     f"{e['ticker']} {period_key}: produção ausente — indicadores por boe usam proxy do trimestre"
                 )
-        m = e["mercado"]
-        if m["pe"] and m["pe"] < 0:
-            problems.append(f"{e['ticker']}: P/E negativo (ok se prejuízo, mas confirmar)")
+        if e["mercado"]["pe"] is None:
+            problems.append(f"{e['ticker']}: sem P/E — prejuízo em 12 meses ou janela de 4 trimestres incompleta")
         if not e.get("fontes"):
             problems.append(f"{e['ticker']}: sem fontes listadas")
         for h in e.get("historico", []):

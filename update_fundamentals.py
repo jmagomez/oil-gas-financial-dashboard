@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 import coleta_cvm
+import cotacoes_yahoo
 import escrita_cirurgica as ec
 import ptax
 
@@ -406,9 +407,14 @@ def busca_fundamentos(tickers: list[str]) -> dict[str, dict[str, Any]]:
     em US$ milhoes. Ticker ausente = falha; nunca levanta por ticker isolado.
     """
     try:
+        import requests
         import yfinance  # type: ignore
     except ImportError:  # pragma: no cover - ambiente sem a dependencia
         raise SystemExit("yfinance nao instalado. Rode: pip install -r requirements-market.txt")
+
+    # Sem `session=`, a biblioteca imita o Chrome. As demonstracoes nao exigem crumb.
+    sessao = requests.Session()
+    sessao.headers["User-Agent"] = ptax.AGENTE
 
     saida: dict[str, dict[str, Any]] = {}
     for ticker in tickers:
@@ -418,24 +424,19 @@ def busca_fundamentos(tickers: list[str]) -> dict[str, dict[str, Any]]:
                 saida[ticker] = bruto
             continue
         try:
-            papel = yfinance.Ticker(ticker)
+            papel = yfinance.Ticker(ticker, session=sessao)
             bruto = coleta_bruto(
                 papel.quarterly_income_stmt,
                 papel.quarterly_cashflow,
                 papel.quarterly_balance_sheet,
             )
             if bruto is not None:
-                # `financialCurrency` e a moeda das DEMONSTRACOES, diferente de
-                # `currency`, que e a moeda da COTACAO. Para a Petrobras as duas
-                # divergem: demonstracoes em BRL, ADR cotado em USD -- e e
-                # justamente essa diferenca que `valida_moeda` precisa ver.
-                #
-                # Em chamada propria porque `.info` e uma requisicao separada e
-                # falha com mais frequencia que as demonstracoes. Se ela cair, a
-                # moeda fica None e a defesa passa a ser `valida_escala`.
+                # Moeda das DEMONSTRACOES, que nao e a da cotacao: a Petrobras publica
+                # em reais e negocia em dolar. Vem na propria receita trimestral, sem
+                # o `.info`, que exige crumb. Sem ela, a defesa e `valida_escala`.
                 try:
-                    bruto["moeda"] = papel.info.get("financialCurrency")
-                except Exception as exc:  # pragma: no cover - depende da rede
+                    bruto["moeda"] = cotacoes_yahoo.moeda_das_demonstracoes(ticker, ptax.AGENTE)
+                except (OSError, ValueError) as exc:
                     print(f"  ! {ticker}: moeda indisponivel ({exc.__class__.__name__})")
                     bruto["moeda"] = None
         except Exception as exc:  # pragma: no cover - depende da rede

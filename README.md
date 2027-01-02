@@ -1,6 +1,6 @@
 # Dashboard Financeiro — Óleo & Gás
 
-Dashboard comparativo de **30 indicadores** financeiros, operacionais e de valuation — 16 primários e 14 derivados — de 7 grandes petroleiras: **ExxonMobil, Chevron, Shell, BP, Equinor, TotalEnergies e Petrobras**.
+Dashboard comparativo de **30 indicadores** financeiros, operacionais e de valuation — 15 primários e 15 derivados — de 7 grandes petroleiras: **ExxonMobil, Chevron, Shell, BP, Equinor, TotalEnergies e Petrobras**.
 
 Períodos cobertos: o **último ano fiscal fechado de cada empresa** e o **trimestre mais recente de cada empresa**, com os trimestres anteriores na série histórica. As empresas divulgam em datas diferentes — e a Petrobras entra dias depois das outras, quando o portal da CVM é regenerado —, então durante a temporada de balanços a coluna do trimestre mistura períodos; o dashboard avisa quando isso acontece e mostra o trimestre de cada empresa sob o ticker. Este README não cita um trimestre de propósito: ele não é regenerado a cada balanço e envelheceria. Os fundamentos foram coletados em 20/07/2026 e revisados a cada balanço; a data do último snapshot de mercado está no rodapé do dashboard.
 
@@ -18,13 +18,14 @@ Os dados de mercado (cotação, market cap, P/E e dividend yield) são atualizad
 - `indicadores_oleo_gas.csv` — mesma base em formato tabular (uma linha por empresa/período), agora com as colunas derivadas.
 - `build_dashboard.py` — calcula os derivados, valida os números e gera o HTML e o CSV.
 - `update_market_data.py` — rotina que atualiza só os dados de mercado (ver abaixo).
+- `cotacoes_yahoo.py` — leitura do Yahoo sem `.info`: preço, ações do balanço e proventos. Copiado para o `benchmarking-petrobras-pares-poc`.
 - `update_fundamentals.py` — rotina que rotaciona o trimestre quando sai um balanço novo.
 - `coleta_cvm.py` — coleta da Petrobras direto do ITR/DFP da CVM, já convertida para dólar.
 - `ptax.py` e `ptax/raw.txt` — PTAX do Banco Central (média e fechamento por trimestre) e a série diária que as gera.
 - `brent.py` e `brent/raw.txt` — Brent médio por trimestre e por ano, da série mensal da EIA (versionada pelo mesmo motivo da PTAX).
 - `escrita_cirurgica.py` — primitivas de escrita compartilhadas pelas duas rotinas acima: achar cada ticker no JSON, serializar um bloco em uma linha na ordem canônica, sincronizar `atualizado_em`. Existe para que o diff de uma atualização continue pequeno (algumas linhas, não o arquivo inteiro reformatado).
 - `build_email.py` — corpo do e-mail diário com o retrato do fechamento.
-- `requirements-market.txt` — dependência das rotinas de dados (`yfinance`).
+- `requirements-market.txt` — dependência da rotina de fundamentos (`yfinance`, para as demonstrações trimestrais).
 - `CLAUDE.md` — briefing operacional para quem **edita** o código ou os dados: convenções, regras de negócio e a mecânica das rotinas. Este README cobre o que o dashboard mostra; o `CLAUDE.md` cobre como ele é mantido.
 - `.github/actions/` — dois composite actions (`prepara-ambiente`, `publica-artefatos`) que concentram o gate `build → teste → commit` usado pelos três workflows que escrevem nos artefatos gerados.
 - `tests/` — suíte `pytest`: fórmulas derivadas, base de 12 meses, histórico derivado, rotinas de mercado e de fundamentos, corpo do e-mail e camada de acessibilidade.
@@ -54,20 +55,19 @@ Os dados têm dois regimes, e é essa separação que sustenta a automação:
 
 ### Mercado — automático
 
-O workflow `.github/workflows/atualiza-mercado.yml` roda de segunda a sexta às 22:37 UTC (depois do fechamento de NY; o GitHub costuma atrasar essa execução em horas, e se ela cair dentro do pregão seguinte a rotina não grava nada e espera o fechamento). A rotina segue o **calendário da NYSE** (feriados e fechamentos antecipados às 13h, conferidos contra a tabela oficial de 2026–2028): em feriado, ou quando o fechamento do último pregão já está gravado, ela não consulta nem manda e-mail. O arquivo registra a data do **pregão** a que os preços se referem (`referencia.pregao_mercado`), que não é a data em que a rotina rodou. Depois disso a rotina busca os dados no Yahoo Finance, regenera HTML e CSV, roda os testes e só então commita. Para rodar na mão: aba **Actions → Atualiza dados de mercado → Run workflow**, que tem a opção *dry run*.
+O workflow `.github/workflows/atualiza-mercado.yml` roda de segunda a sexta às 22:37 UTC (depois do fechamento de NY; o GitHub costuma atrasar essa execução em horas, e se ela cair dentro do pregão seguinte a rotina não grava nada e espera o fechamento). A rotina segue o **calendário da NYSE** (feriados e fechamentos antecipados às 13h, conferidos contra a tabela oficial de 2026–2028): em feriado, ou quando o fechamento do último pregão já está gravado, ela não consulta nem manda e-mail. O arquivo registra a data do **pregão** a que os preços se referem (`referencia.pregao_mercado`), que não é a data em que a rotina rodou. Depois disso a rotina busca preço, ações e proventos no Yahoo Finance, identificando-se com o nome deste repositório, regenera HTML e CSV, roda os testes e só então commita. Para rodar na mão: aba **Actions → Atualiza dados de mercado → Run workflow**, que tem a opção *dry run*.
 
 ```bash
-pip install -r requirements-market.txt
 python3 update_market_data.py --dry-run     # simula
 python3 update_market_data.py               # atualiza o JSON
 ```
 
-A rotina é deliberadamente desconfiada da fonte: valor fora de faixa de plausibilidade ou com salto de patamar não sobrescreve nada, o valor curado é mantido e a rejeição fica registrada no relatório da execução (artefato do Actions, 30 dias). Ela só falha de verdade se *nenhum* ticker responder. O **dividend yield** recebe um tratamento a mais: o do Yahoo é conferido contra os dividendos efetivamente pagos nos últimos 12 meses, porque a fonte erra o yield de quem negocia por ADR (BP, Shell, Petrobras) de forma estável — e erro estável não é pego por teste de salto. Quando os dois divergem além de 35%, o valor do Yahoo é descartado e o campo de mercado fica vazio (—) — o caixa não é copiado para lá, para que a coluna tenha uma definição só. O quadro do e-mail e o painel usam o yield de caixa para as sete. **A mecânica — quais faixas, quais limites, por que a escrita no JSON é cirúrgica e como o dividend yield é desambiguado — está em [`CLAUDE.md`](CLAUDE.md).**
+A rotina é deliberadamente desconfiada da fonte: valor fora de faixa de plausibilidade ou com salto de patamar não sobrescreve nada, o valor curado é mantido e a rejeição fica registrada no relatório da execução (artefato do Actions, 30 dias). Ela só falha de verdade se *nenhum* ticker responder. O **dividend yield** recebe um tratamento a mais: os proventos com data ex em 12 meses são conferidos contra os dividendos efetivamente pagos. Quando divergem além de 35%, ou quando falta um pagamento no histórico do Yahoo, o valor é descartado e o campo de mercado fica vazio (—) — o caixa não é copiado para lá, para que a coluna tenha uma definição só. O quadro do e-mail e o painel usam o yield de caixa para as sete. **A mecânica — quais faixas, quais limites, por que a escrita no JSON é cirúrgica e como o dividend yield é desambiguado — está em [`CLAUDE.md`](CLAUDE.md).**
 
 #### Como ler o e-mail diário
 
 - **Faixa vermelha "Exige atenção"** — um valor foi **recusado** (a fonte mudou ou deu um salto suspeito), um ticker **ficou sem dado**, ou um dividend yield **passou a divergir** do caixa hoje (descarte novo, com os números). Valor recusado mantém o anterior; valor descartado deixa o campo vazio. É o único bloco que pede ação.
-- **"Ressalvas conhecidas da base"**, no rodapé — características estáveis dos dados, em texto que não muda de um dia para o outro. Para o dividend yield é uma linha só: "Dividend yield de mercado vazio para BP, Petrobras e Shell…". Se essa linha mudar, mudou o conjunto de empresas. A divergência de margem da BP (lucro atribuível × consolidado, por causa dos não controladores) também aparece aqui.
+- **"Ressalvas conhecidas da base"**, no rodapé — características estáveis dos dados, em texto que não muda de um dia para o outro. Para o dividend yield é uma linha só: "Dividend yield de mercado vazio para Petrobras e TotalEnergies…". Se essa linha mudar, mudou o conjunto de empresas. A divergência de margem da BP (lucro atribuível × consolidado, por causa dos não controladores) também aparece aqui.
 - **"Var. dia"** — variação do último pregão (fechamento contra o fechamento anterior) do papel negociado em Nova York, como a fonte informa. "—" quer dizer sem base confiável para a conta, nunca zero.
 - **O título diz de qual pregão é o fechamento** ("no fechamento de sexta-feira, 11/12/2026") — o e-mail pode chegar no dia seguinte, porque o GitHub atrasa a rotina.
 - **Sem e-mail num dia útil** pode ser carga adiada: o GitHub disparou a rotina com o pregão aberto (ela se recusa a gravar preço intradiário como fechamento), ou não havia pregão novo (feriado da NYSE). O aviso fica na execução, em Actions; a carga seguinte traz o fechamento.
@@ -106,7 +106,7 @@ Para editar à mão:
 
 ## Indicadores
 
-**Primários** (direto da fonte): receita, lucro líquido, EBITDA, margem líquida, fluxo de caixa operacional, free cash flow, capex, dívida líquida, dívida/patrimônio, ROE, ROA, produção, market cap, P/E, dividend yield e preço da ação. O **EV/EBITDA saiu desta lista**: deixou de ser lido da fonte e passou a ser derivado de `ev ÷ EBITDA`.
+**Primários** (direto da fonte): receita, lucro líquido, EBITDA, margem líquida, fluxo de caixa operacional, free cash flow, capex, dívida líquida, dívida/patrimônio, ROE, ROA, produção, market cap (preço × ações do último balanço), dividend yield (proventos com data ex em 12 meses ÷ preço) e preço da ação.
 
 **Derivados** (calculados em `build_dashboard.py`, nunca gravados no JSON):
 
@@ -119,10 +119,11 @@ Para editar à mão:
 | Receita por boe | receita ÷ (produção × dias do período) | Preço realizado por barril (inflado por downstream) |
 | EBITDA por boe | EBITDA ÷ (produção × dias do período) | Margem por barril — a leitura comparável entre pares |
 | Enterprise value | market cap + dívida líquida + não controladores | Valor da firma, neutro à estrutura de capital. Os não controladores entram porque o EBITDA é consolidado a 100% — na BP são ~16% do market cap. `derivados.ev_inclui_nao_controladores` diz se o saldo estava disponível |
+| P/E | market cap ÷ lucro dos controladores em 12 meses (TTM) | Preço pago por dólar de lucro. Calculado aqui desde 01/2027; o do Yahoo usava lucro por ação diluído e saía de 2% a 5% maior. Vazio com prejuízo |
 | EV / EBITDA | EV ÷ EBITDA dos últimos 12 meses (TTM) | Múltiplo de valuation neutro à estrutura de capital. **Calculado aqui, não lido do Yahoo**: o `enterpriseToEbitda` da fonte usa outro numerador e outro denominador, e as duas definições divergiam de +6% a +100% sob o mesmo rótulo. Mesma base de 12 meses do ND / EBITDA |
 | EV por boe/d | EV ÷ produção diária | Quanto o mercado paga pela capacidade instalada |
 | FCF yield | FCF dos últimos 12 meses (TTM) ÷ market cap | Retorno de caixa implícito no preço |
-| Dividend yield (caixa) | dividendos **pagos** em 12 meses (DFC) ÷ market cap | Yield sem razão de ADR: totais da companhia sobre o market cap da companhia. O yield do Yahoo vinha 2× menor na Shell (dividendo por ação ordinária sobre o preço do ADS, que vale duas), 6× menor na BP e ~4× maior na Petrobras (dividendo em reais sobre preço em dólar) |
+| Dividend yield (caixa) | dividendos **pagos** em 12 meses (DFC) ÷ market cap | Yield sem razão de ADR: totais da companhia sobre o market cap da companhia. |
 | Shareholder yield | (dividendos + recompras pagos em 12 meses) ÷ market cap | O retorno em caixa que as majors entregam de fato — Shell, XOM e CVX devolvem a maior parte por recompra |
 | Distribuição / FCO | (dividendos + recompras **pagos** em 12 meses) ÷ FCO de 12 meses | Perto da métrica que as companhias guiam, mas **não é a mesma conta**: a Shell guia 40–50% do CFFO **no ciclo** e conta a recompra **anunciada**. Com recompra em valor fixo por trimestre, um ano de petróleo caro derruba o percentual pago sem que a política mude — não leia a diferença como corte |
 | Concentração de recompras | maior trimestre de recompra ÷ recompras de 12 meses | Acima de 50%, o shareholder yield é pico, não ritmo. Caso típico: a Equinor recompra a fatia do Estado norueguês de uma vez, após a assembleia de maio; o cartão marca com `*` |
@@ -186,7 +187,7 @@ Os testes de lógica leem `tests/fixtures/indicadores_snapshot.json`, um snapsho
 - **Recompras da Petrobras**: zero, lido da própria DFC — a linha 6.03.10 "Recompra de ações" existe e está zerada nos trimestres da série (o último programa, 2023–2024, foi encerrado). As linhas de financiamento lidas saem no resumo de cada coleta, que é onde isso foi conferido.
 - **Não controladores da ExxonMobil**: 6.731 em 30/09/2026, idêntico ao de 30/06. Conferido no 10-Q: não é repetição da fonte.
 - **E-mail diário**: o dividend yield do quadro é o de **caixa** (dividendos pagos em 12 meses ÷ market cap), com o shareholder yield ao lado; o de mercado só entra quando falta a janela de 12 meses. Valor recusado, ticker sem dado ou yield que passou a divergir hoje abre o e-mail em destaque; divergência já conhecida é uma linha fixa no rodapé.
-- **Dividend yield "de mercado" (BP, Shell, Petrobras)**: o campo é o yield trailing do Yahoo **quando o caixa pago o confirma** (diferença de até 35%); quando não confirma, fica **vazio** (—). Para essas três o Yahoo divide o dividendo da ação local pelo preço do ADS, então hoje o campo está vazio e o yield que vale é o de caixa. De 08 a 12/12/2026 o campo guardava uma cópia do yield de caixa — duas definições sob o mesmo rótulo; corrigido. Até 08/12/2026 BP e Petrobras ficaram presas em valores de 20/07 (a rotina recusava o dado errado do Yahoo todo dia) e a Shell exibia 1,58% (o certo é ~3,1%).
+- **Dividend yield "de mercado"**: proventos com data ex em 12 meses ÷ preço, por ADS e em dólar. Só aparece quando o caixa pago o confirma (diferença de até 35%) e nenhum pagamento falta no histórico do Yahoo. Em 31/12/2026 está vazio na Petrobras (declara num trimestre e paga em outro) e na TotalEnergies (falta o pagamento de junho de 2026). O de caixa vale para as sete.
 - **Ano fiscal de cada empresa**: o bloco `anual` traz o ano dentro (`anual.ano`). Quando o 4T de um ano novo chega e os quatro trimestres estão no arquivo, a rotina de fundamentos vira o ano sozinha — fluxos somados, saldos do 4T — e registra em `proveniencia.anual`. Se o ano não virar, o build avisa.
 - **Equinor FY2025**: produção de 2.137 mboe/d, do release do 4T25 da própria Equinor; até 11/2026 a fonte padronizada não trazia o número e o ano usava o trimestre como proxy.
 - **Remuneração ao acionista em caixa**: dividendos e recompras saem da DFC de cada trimestre (Yahoo para seis empresas; CVM para a Petrobras, convertida pela PTAX média) e somam em 12 meses. O eixo "Retorno ao acionista" do radar usa **shareholder yield** quando as sete o têm; se faltar para alguma, cai para o dividend yield de caixa e, em último caso, para o de mercado — sempre a mesma base para o grupo inteiro, e o radar diz qual. O yield de mercado continua no painel como referência, e o build acusa quando ele diverge do caixa pago por mais de 35% (a assinatura da razão de ADR) — a rotina de mercado aplica a mesma régua antes de gravar.
