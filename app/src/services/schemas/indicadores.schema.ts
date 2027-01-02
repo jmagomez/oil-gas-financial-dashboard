@@ -81,7 +81,7 @@ export const empresaSchema = z
     q_recente: trimestreSchema,
     mercado: mercadoSchema,
     historico: z.array(historicoItemSchema).default([]),
-    fontes: z.array(z.string().url()).min(1, 'empresa sem fonte citada'),
+    fontes: z.array(z.url()).min(1, 'empresa sem fonte citada'),
     proveniencia: z.record(z.string(), z.unknown()).optional(),
   })
   .superRefine((e, ctx) => {
@@ -94,7 +94,7 @@ export const empresaSchema = z
     ] as const) {
       if (v !== null && v > 0) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${e.ticker}.${bloco}.capex = ${v}: capex deve ser negativo (saida de caixa)`,
         });
       }
@@ -106,7 +106,7 @@ export const empresaSchema = z
     const rotuloEquivalente = `${ano}-${q}`;
     if (e.historico.some((h) => h.periodo === rotuloEquivalente)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `${e.ticker}: ${rotuloEquivalente} esta em historico E em q_recente`,
       });
     }
@@ -115,13 +115,13 @@ export const empresaSchema = z
     const periodos = e.historico.map((h) => h.periodo);
     if (new Set(periodos).size !== periodos.length) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `${e.ticker}: historico com periodo repetido`,
       });
     }
     if ([...periodos].sort().join() !== periodos.join()) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `${e.ticker}: historico fora de ordem cronologica`,
       });
     }
@@ -156,7 +156,7 @@ export const payloadSchema = z
   .superRefine((p, ctx) => {
     const tickers = p.empresas.map((e) => e.ticker);
     if (new Set(tickers).size !== tickers.length) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'ticker repetido em empresas' });
+      ctx.addIssue({ code: 'custom', message: 'ticker repetido em empresas' });
     }
   });
 

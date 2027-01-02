@@ -89,7 +89,7 @@ def _norm(s: str) -> str:
 
 def baixa(doc: str, ano: int) -> bytes:  # pragma: no cover - rede
     url = URL.format(doc=doc, doc_l=doc.lower(), ano=ano)
-    pedido = urllib.request.Request(url, headers={"User-Agent": "oil-gas-financial-dashboard"})
+    pedido = urllib.request.Request(url, headers={"User-Agent": ptax.AGENTE})
     with urllib.request.urlopen(pedido, timeout=180) as resposta:
         return resposta.read()
 

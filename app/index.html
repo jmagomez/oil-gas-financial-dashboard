@@ -14,7 +14,7 @@
       // Em <body> ou em useEffect, a pagina pisca no tema errado.
       (function () {
         try {
-          var salvo = localStorage.getItem('tema');
+          var salvo = localStorage.getItem('oleo-gas-tema');
           var escuro = salvo
             ? salvo === 'escuro'
             : window.matchMedia('(prefers-color-scheme: dark)').matches;

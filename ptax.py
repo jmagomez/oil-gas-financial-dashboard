@@ -41,6 +41,9 @@ ARQUIVO = RAIZ / "ptax" / "raw.txt"
 
 # API de dados abertos do Banco Central (Olinda). `CotacaoDolarPeriodo` devolve
 # o boletim de FECHAMENTO de cada dia util -- uma linha por dia.
+# Quem coleta diz quem e: CVM e BCB recebem o nome e o endereco do projeto.
+AGENTE = "oil-gas-financial-dashboard/1.0 (+https://github.com/jmagomez/oil-gas-financial-dashboard)"
+
 URL = (
     "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/"
     "CotacaoDolarPeriodo(dataInicial=@i,dataFinalCotacao=@f)"
@@ -149,7 +152,7 @@ def interpreta_resposta(corpo: str) -> dict[date, float]:
 
 def baixa(inicio: date, fim: date) -> dict[date, float]:  # pragma: no cover - rede
     url = URL.format(inicio=inicio.strftime("%m-%d-%Y"), fim=fim.strftime("%m-%d-%Y"))
-    pedido = urllib.request.Request(url, headers={"User-Agent": "oil-gas-financial-dashboard"})
+    pedido = urllib.request.Request(url, headers={"User-Agent": AGENTE})
     with urllib.request.urlopen(pedido, timeout=60) as resposta:
         return interpreta_resposta(resposta.read().decode("utf-8"))
 
