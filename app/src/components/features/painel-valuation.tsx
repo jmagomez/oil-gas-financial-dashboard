@@ -107,7 +107,9 @@ export function PainelValuation() {
             rotuloX="EV/EBITDA (×)"
             rotuloY="ROE (%)"
             formataX={(v) => decimal(v)}
-            formataY={(v) => percentual(v, 0)}
+            formataY={(v) => percentual(v)}
+            rotuloZ="Market cap"
+            formataZ={(v) => `US$ ${milhoes(v)} mi`}
           />
         </ChartContainer>
 
@@ -151,8 +153,9 @@ export function PainelValuation() {
             dados={yields}
             rotuloX="Dividend yield (%)"
             rotuloY="FCF yield (%)"
-            formataX={(v) => percentual(v, 0)}
-            formataY={(v) => percentual(v, 0)}
+            formataX={(v) => percentual(v)}
+            formataY={(v) => percentual(v)}
+            diagonal
           />
         </ChartContainer>
       </div>

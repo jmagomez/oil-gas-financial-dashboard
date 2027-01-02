@@ -43,6 +43,12 @@ export interface Ponte {
   residuoRelevante: boolean;
 }
 
+/** Início e fim da barra no eixo. Passo positivo sobe do acumulado anterior; um total negativo desce do zero. */
+export function faixa(p: PassoPonte): [number, number] {
+  const de = p.tipo === 'total' ? 0 : p.acumulado - p.delta;
+  return [Math.min(de, p.acumulado), Math.max(de, p.acumulado)];
+}
+
 /** US$ milhoes. Acima de 1% do FCF, o residuo nao e arredondamento. */
 export const LIMIAR_RESIDUO_REL = 0.01;
 

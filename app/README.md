@@ -73,10 +73,9 @@ app/
 │   │   │                       (a tabela equivalente) + GraficoPonte/Barras/Dispersao/Radar
 │   │   └── features/           painéis que conhecem o domínio: comparativo, ponte de caixa,
 │   │                           eficiência, valuation, perfil
-│   ├── hooks/                  acesso a dado e a tema (use-indicadores, use-theme)
+│   ├── hooks/                  acesso a dado e a tema (use-dados, use-theme)
 │   ├── services/
 │   │   ├── http-client.ts      fetch + erro tipado
-│   │   ├── indicadores-api.ts  a fonte curada (só primários)
 │   │   ├── dashboard-data-api.ts   o payload ENRIQUECIDO — é o que os painéis usam
 │   │   └── schemas/            indicadores.schema.ts + dashboard-data.schema.ts
 │   ├── lib/                    funções PURAS: formatação pt-BR, derivações de leitura
