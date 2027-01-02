@@ -17,6 +17,7 @@ import json
 import sys
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -654,6 +655,9 @@ def test_pbr_vai_para_a_fonte_primaria_e_nunca_para_o_yahoo(monkeypatch):
             consultados.append(t)
             return _Papel()
 
+    # O CI nao instala as dependencias de rede: as duas bibliotecas entram falsas.
+    requests = SimpleNamespace(Session=lambda: SimpleNamespace(headers={}))
+    monkeypatch.setitem(sys.modules, "requests", requests)
     monkeypatch.setitem(sys.modules, "yfinance", _Yf)
     monkeypatch.setitem(uf.FONTES_PRIMARIAS, "PBR", lambda: _bruto_cvm())
     coletado = uf.busca_fundamentos(["XOM", "PBR"])
