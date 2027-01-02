@@ -431,9 +431,9 @@ def busca_fundamentos(tickers: list[str]) -> dict[str, dict[str, Any]]:
                 papel.quarterly_balance_sheet,
             )
             if bruto is not None:
-                # Moeda das DEMONSTRACOES, que nao e a da cotacao: a Petrobras publica
-                # em reais e negocia em dolar. Vem na propria receita trimestral, sem
-                # o `.info`, que exige crumb. Sem ela, a defesa e `valida_escala`.
+                # Moeda das DEMONSTRACOES, que pode nao ser a da cotacao. Vem na serie do
+                # ativo total, sem o `.info`, que exige crumb. Sem ela, a defesa e
+                # `valida_escala`.
                 try:
                     bruto["moeda"] = cotacoes_yahoo.moeda_das_demonstracoes(ticker, ptax.AGENTE)
                 except (OSError, ValueError) as exc:
